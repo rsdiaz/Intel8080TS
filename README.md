@@ -2,9 +2,9 @@
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Tests](https://img.shields.io/badge/tests-34%2F34-brightgreen)](#tests)
+[![Tests](https://img.shields.io/badge/tests-54%2F54-brightgreen)](#tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![pnpm](https://img.shields.io/badge/pnpm-10-F69220?logo=pnpm&logoColor=white)](https://pnpm.io/)
+[![pnpm](https://img.shields.io/badge/pnpm-11.3.0-F69220?logo=pnpm&logoColor=white)](https://pnpm.io/)
 
 Emulador del procesador **Intel 8080** escrito en TypeScript con fines **didácticos**. Implementa el set de instrucciones oficial completo (244 opcodes), una arquitectura modular CPU/Bus/Memory/Device y un stub mínimo de CP/M BDOS que permite correr binarios `.COM` reales de diagnóstico.
 
@@ -37,7 +37,8 @@ El objetivo no es ser el emulador más rápido del mundo, sino el más **legible
 - **Bus de I/O** con dispositivos conectables a puertos individuales.
 - **Carga de binarios `.COM`** desde disco con `loadProgramFromFile`.
 - **Stub CP/M BDOS** (funciones 2 y 9) para correr ROMs de diagnóstico estándar.
-- **Suite de 34 tests** unitarios e integración (`node:test`, sin dependencias).
+- **Suite de 54 tests** unitarios e integración (`node:test`, sin dependencias) en 17 archivos.
+- **Ejemplos ejecutables** (`hello`, `factorial`, `fibonacci`, `multiply`, `string-print`) y **REPL** interactivo para depurar paso a paso.
 - **Disassembler básico** integrado: cada instrucción ejecutada devuelve su mnemónico.
 - **Web debugger interactivo** con panel de registros, disassembly, memoria, breakpoints y log de salida.
 - **Sin dependencias en runtime**: solo `node:fs`, `node:process` y `Uint8Array`.
@@ -49,7 +50,9 @@ El objetivo no es ser el emulador más rápido del mundo, sino el más **legible
 ### Requisitos
 
 - Node.js ≥ 20
-- pnpm ≥ 10
+- pnpm ≥ 11.3.0
+
+> Nota: `lockfileVersion: '9.0'` en `pnpm-lock.yaml` es la versión del **formato del lockfile**, no la versión de pnpm.
 
 ### Instalación
 
@@ -59,20 +62,52 @@ cd Intel8080TS
 pnpm install
 ```
 
-### Probar el ejemplo
+### Primeros pasos
+
+`pnpm run dev` no ejecuta ningún programa: levanta `nodemon` sobre `src/index.ts` y solo imprime el menú de scripts disponibles (no corre código de 9 bytes ni produce `A`/`B`).
 
 ```bash
 pnpm run dev
 ```
 
-Salida esperada:
+Para ejecutar un ejemplo real:
+
+```bash
+# Sin nombre: lista hello, factorial, fibonacci, multiply y string-print
+pnpm run example
+
+# hello carga 9 bytes en 0x0100: MVI A,'A' ; OUT 1 ; MVI A,'B' ; OUT 1 ; HLT
+pnpm run example hello
+```
+
+Salida de `pnpm run example hello`:
 
 ```
-A
-B
+AB
 ```
 
-El programa de ejemplo (`src/index.ts`) carga 9 bytes de código máquina que imprimen `'A'` y `'B'` por el puerto 1 y luego ejecutan `HLT`.
+Otro ejemplo, que imprime una cadena terminada en `$`:
+
+```bash
+pnpm run example string-print
+```
+
+Salida:
+
+```
+Hello, 8080!
+```
+
+Los nombres válidos son exactamente `hello`, `factorial`, `fibonacci`, `multiply` y `string-print`; un nombre desconocido imprime el uso y termina con código 1.
+
+`--trace` solo está soportado por `example` y `cpudiag`, y envía la traza de instrucciones a **stderr**:
+
+```bash
+pnpm run example hello --trace 2> trace.log
+pnpm run cpudiag --trace 2> trace.log
+```
+
+El REPL **no** soporta `--trace`, pese al texto genérico del menú de `src/index.ts`; su traza se obtiene con el comando `step` dentro de la sesión.
 
 ### Correr la suite de tests
 
@@ -84,25 +119,31 @@ pnpm test
 
 ```bash
 # Descarga CPUDIAG.COM en roms/ (ver roms/README.md)
+# Sin argumentos usa roms/CPUDIAG.COM por defecto
 pnpm run cpudiag
+
+# También acepta otra ROM opcional
+pnpm run cpudiag roms/TST8080.COM
 ```
 
 ---
 
 ## Scripts disponibles
 
-| Script                        | Descripción                                                                |
-| ----------------------------- | -------------------------------------------------------------------------- |
-| `pnpm run dev`                | Ejecuta `src/index.ts` con `nodemon` (recarga automática).                 |
-| `pnpm run cpudiag [ruta.COM]` | Ejecuta un binario `.COM` de diagnóstico (por defecto `roms/CPUDIAG.COM`). |
-| `pnpm test`                   | Corre la suite con `node:test`.                                            |
-| `pnpm run typecheck`          | Verifica tipos con `tsc --noEmit`.                                         |
-| `pnpm run lint`               | Ejecuta ESLint.                                                            |
-| `pnpm run lint:fix`           | Aplica correcciones automáticas de ESLint.                                 |
-| `pnpm run format`             | Formatea con Prettier.                                                     |
-| `pnpm run format:check`       | Verifica formato sin escribir.                                             |
-| `pnpm run web`                | Inicia el debugger web en `http://localhost:3000`.                         |
-| `pnpm run compile-examples`   | Compila los ejemplos a `roms/examples/*.com`.                              |
+| Script                                 | Uso / descripción                                                                                                                     |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm test`                            | Compila `tsconfig.test.json` a `.tmp-test/` y ejecuta la suite con `node --test`.                                                      |
+| `pnpm run dev`                         | Ejecuta `src/index.ts` con `nodemon`; solo imprime el menú de scripts disponibles.                                                      |
+| `pnpm run cpudiag [rom.COM] [--trace]` | Corre un ROM de diagnóstico (por defecto `roms/CPUDIAG.COM`); `--trace` escribe la traza en stderr.                                    |
+| `pnpm run example [nombre] [--trace]`  | Lista los ejemplos o ejecuta uno válido (`hello`, `factorial`, `fibonacci`, `multiply`, `string-print`); `--trace` va a stderr.        |
+| `pnpm run repl [rom.COM]`              | Abre el REPL interactivo; la ROM opcional se carga en `0x0100`. No soporta `--trace`.                                                  |
+| `pnpm run web`                         | Inicia el debugger web en `http://localhost:3000`.                                                                                     |
+| `pnpm run typecheck`                   | Verifica tipos con `tsc --noEmit`.                                                                                                     |
+| `pnpm run lint`                        | Ejecuta ESLint.                                                                                                                        |
+| `pnpm run lint:fix`                    | Aplica correcciones automáticas de ESLint.                                                                                             |
+| `pnpm run format`                      | Formatea con Prettier.                                                                                                                 |
+| `pnpm run format:check`                | Verifica formato sin escribir.                                                                                                         |
+| `pnpm run compile-examples`            | Compila los ejemplos a `roms/examples/*.com`.                                                                                          |
 
 ---
 
@@ -163,14 +204,24 @@ graph TD
 
 ### Aplicaciones de ejemplo (`src/`)
 
-| Archivo              | Descripción                                                                  |
-| -------------------- | ---------------------------------------------------------------------------- |
-| `index.ts`           | Entry point del ejemplo "Hello AB".                                          |
-| `ExampleComputer.ts` | Conecta `ConsoleDevice` al puerto `0x01`.                                    |
-| `ConsoleDevice.ts`   | Device que imprime caracteres en `stdout`.                                   |
-| `CpuDiagComputer.ts` | Inyecta trampolín BDOS en `0x0005` para correr `.COM` de diagnóstico.        |
-| `BdosDevice.ts`      | Stub CP/M BDOS: imprime char (función 2) y cadena `$`-terminada (función 9). |
-| `cpudiag.ts`         | Entry point CLI para ejecutar diagnósticos.                                  |
+| Archivo                  | Descripción                                                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `index.ts`               | Entry point de `pnpm run dev`: imprime el menú de scripts; **no ejecuta ningún programa**.                                      |
+| `examples/data.ts`       | Definiciones de los 5 ejemplos: nombre, descripción y bytes.                                                                    |
+| `examples/run.ts`        | Runner de `pnpm run example`: sin nombre lista los ejemplos, valida el nombre y propaga `--trace`.                              |
+| `examples/01-hello.ts`   | `hello`: imprime `AB` por el puerto `0x01`.                                                                                     |
+| `examples/02-factorial.ts` | `factorial`: calcula 5! con `CALL`/`RET` y `DCR`/`JNZ`.                                                                        |
+| `examples/03-fibonacci.ts` | `fibonacci`: guarda 10 números de Fibonacci en memoria.                                                                        |
+| `examples/04-multiply.ts`  | `multiply`: multiplica 7 × 6 usando una subrutina.                                                                             |
+| `examples/05-string-print.ts` | `string-print`: imprime una cadena `$`-terminada con un bucle `CMP`.                                                        |
+| `ExampleComputer.ts`     | Conecta `ConsoleDevice` al puerto `0x01`.                                                                                       |
+| `ConsoleDevice.ts`       | Device que imprime caracteres en `stdout`.                                                                                      |
+| `CpuDiagComputer.ts`     | Inyecta trampolín BDOS en `0x0005`; `runDiagnostic` carga la ROM en `0x0100` con `SP=0xF000`.                                   |
+| `BdosDevice.ts`          | Stub CP/M BDOS: función 2 (char en `E`) y función 9 (cadena `$` apuntada por `DE`).                                             |
+| `cpudiag.ts`             | CLI `pnpm run cpudiag`: ROM opcional; sin argumento usa `roms/CPUDIAG.COM`; `--trace` escribe en stderr.                       |
+| `repl.ts`                | REPL `pnpm run repl`: ROM opcional cargada en `0x0100`; comandos `step`, `run`, breakpoints, `regs`, `mem`, `disasm`.           |
+
+Los únicos nombres válidos para `pnpm run example` son `hello`, `factorial`, `fibonacci`, `multiply` y `string-print`.
 
 ### Flujo de ejecución
 
@@ -397,25 +448,27 @@ La suite usa `node:test` (incluido en Node.js, sin dependencias). Se compila a `
 pnpm test
 ```
 
-Cobertura actual: **34 tests** distribuidos en:
+Cobertura actual: **54 tests** (54 llamadas a `test()`) distribuidos en **17 archivos**:
 
-| Archivo                                | Foco                                   |
-| -------------------------------------- | -------------------------------------- |
-| `alu-instructions.test.ts`             | ADD/ADC/SUB/SBB/INR/DCR/lógicas.       |
-| `extended-alu-instructions.test.ts`    | Inmediatos (ADI/SUI/ANI/...).          |
-| `alu-program.integration.test.ts`      | Programa ALU completo.                 |
-| `transfer-instructions.test.ts`        | MOV/MVI/LXI.                           |
-| `jump-instructions.test.ts`            | JMP/Jcc.                               |
-| `jump-program.integration.test.ts`     | Programa con saltos.                   |
-| `subroutine-instructions.test.ts`      | CALL/RET/Ccc/Rcc.                      |
-| `stack-instructions.test.ts`           | PUSH/POP.                              |
-| `stack-subroutine.integration.test.ts` | Stack + subrutinas integradas.         |
-| `memory-pair-instructions.test.ts`     | INX/DCX/DAD/XCHG/LDA/STA/LHLD/SHLD.    |
-| `rotate-conditional-psw.test.ts`       | RLC/RRC/RAL/RAR + PSW.                 |
-| `io-instructions.test.ts`              | IN/OUT.                                |
-| `pc-start-address.test.ts`             | Punto de entrada configurable.         |
-| `unconnected-port.test.ts`             | Manejo de puertos no conectados.       |
-| `unsupported-opcode.test.ts`           | Error claro en opcodes indocumentados. |
+| Archivo                                | Foco                                            |
+| -------------------------------------- | ----------------------------------------------- |
+| `alu-instructions.test.ts`             | ADD/ADC/SUB/SBB/lógicas e INR/DCR.              |
+| `extended-alu-instructions.test.ts`    | Inmediatos (ADI/SUI/ANI/...).                   |
+| `alu-program.integration.test.ts`      | Programa ALU completo.                          |
+| `transfer-instructions.test.ts`        | MOV/MVI/LXI.                                    |
+| `jump-instructions.test.ts`            | JMP/Jcc.                                        |
+| `jump-program.integration.test.ts`     | Programa con JZ/JNZ.                            |
+| `subroutine-instructions.test.ts`      | CALL/RET/Ccc/Rcc/RST.                           |
+| `stack-instructions.test.ts`           | PUSH/POP.                                       |
+| `stack-subroutine.integration.test.ts` | Stack + subrutinas integradas.                  |
+| `memory-pair-instructions.test.ts`     | INX/DCX/DAD/XCHG/LDA/STA/LHLD/SHLD.             |
+| `rotate-conditional-psw.test.ts`       | RLC/RRC/RAL/RAR/STC/CMC + PSW.                  |
+| `io-instructions.test.ts`              | IN/OUT.                                         |
+| `pc-start-address.test.ts`             | Punto de entrada configurable.                  |
+| `unconnected-port.test.ts`             | Manejo de puertos no conectados.                |
+| `unsupported-opcode.test.ts`           | Error claro en opcodes indocumentados.          |
+| `capture-device.test.ts`               | Acumulación de salida en `CaptureDevice`.       |
+| `disassemble.test.ts`                  | Mnemónicos/longitudes y `null` en indocumentados. |
 
 ---
 
@@ -423,7 +476,7 @@ Cobertura actual: **34 tests** distribuidos en:
 
 - **TypeScript 5.6** — tipado estricto.
 - **Node.js ≥ 20** — runtime y test runner (`node:test`).
-- **pnpm 10** — gestor de paquetes.
+- **pnpm 11.3.0** — gestor de paquetes (el `lockfileVersion: '9.0'` es el formato del lockfile, no la versión de pnpm).
 - **ts-node + nodemon** — desarrollo.
 - **ESLint + Prettier** — estilo y formato.
 - **Sin dependencias de producción** — solo módulos nativos de Node.
@@ -441,7 +494,7 @@ Cobertura actual: **34 tests** distribuidos en:
 
 ### No implementado (futuro)
 
-- **Interrupciones reales**: existe el flag `interruptsEnabled` pero no se procesan IRQs ni vectores. Necesario para Space Invaders y arcades de la era.
+- **Interrupciones reales**: `DI`/`EI` están implementados, pero únicamente activan/desactivan el flag `interruptsEnabled`; no se procesan solicitudes IRQ ni vectores. Necesario para Space Invaders y arcades de la era.
 - **Opcodes indocumentados**: los 12 alias documentados arriba lanzan error.
 - **Timing real**: cada instrucción devuelve sus `Ticks` pero el bucle no respeta tiempos. Útil para emuladores precisos a ciclo.
 - **Periféricos avanzados**: no hay framebuffer, teclado, disco, sonido. La interfaz `Device` permite añadirlos.
