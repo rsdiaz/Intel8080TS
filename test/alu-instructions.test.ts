@@ -54,7 +54,7 @@ test('SUB updates accumulator and flags correctly', () => {
 
   assert.equal(cpu.registers.A, 0xff)
   assert.equal(isFlagSet(cpu, Flag.C), true)
-  assert.equal(isFlagSet(cpu, Flag.A), true)
+  assert.equal(isFlagSet(cpu, Flag.A), false)
   assert.equal(isFlagSet(cpu, Flag.Z), false)
   assert.equal(isFlagSet(cpu, Flag.S), true)
   assert.equal(isFlagSet(cpu, Flag.P), true)
@@ -95,5 +95,84 @@ test('DCR updates ZSP and AC but preserves carry', () => {
   assert.equal(isFlagSet(cpu, Flag.Z), false)
   assert.equal(isFlagSet(cpu, Flag.S), true)
   assert.equal(isFlagSet(cpu, Flag.P), true)
+  assert.equal(isFlagSet(cpu, Flag.A), false)
+})
+
+test('DCR B from 0x02 to 0x01 sets AC and produces flags 0x12', () => {
+  const cpu = new Intel8080()
+  const bus = new Bus()
+  cpu.connectBus(bus)
+  bus.connectCPU(cpu)
+
+  cpu.registers.B = 0x02
+
+  runSingleInstruction(cpu, bus, 0x05)
+
+  assert.equal(cpu.registers.B, 0x01)
+  assert.equal(isFlagSet(cpu, Flag.A), true)
+  // Z=0, S=0, AC=1, P=0 (0x01 tiene paridad impar), bit1 fijo a 1.
+  assert.equal(cpu.flags & 0xff, 0x12)
+})
+
+test('DCR B from 0x01 to 0x00 sets AC and produces flags 0x56', () => {
+  const cpu = new Intel8080()
+  const bus = new Bus()
+  cpu.connectBus(bus)
+  bus.connectCPU(cpu)
+
+  cpu.registers.B = 0x01
+
+  runSingleInstruction(cpu, bus, 0x05)
+
+  assert.equal(cpu.registers.B, 0x00)
+  assert.equal(isFlagSet(cpu, Flag.A), true)
+  // Z=1, S=0, AC=1, P=1 (0x00 tiene paridad par), bit1 fijo a 1.
+  assert.equal(cpu.flags & 0xff, 0x56)
+})
+
+test('SUB B sets AC using adder carry-out when 0x02 - 0x01', () => {
+  const cpu = new Intel8080()
+  const bus = new Bus()
+  cpu.connectBus(bus)
+  bus.connectCPU(cpu)
+
+  cpu.registers.A = 0x02
+  cpu.registers.B = 0x01
+
+  runSingleInstruction(cpu, bus, 0x90)
+
+  assert.equal(cpu.registers.A, 0x01)
+  assert.equal(isFlagSet(cpu, Flag.A), true)
+})
+
+test('SUB nibble borrow and adder AC differ for 0x10 - 0x01', () => {
+  const cpu = new Intel8080()
+  const bus = new Bus()
+  cpu.connectBus(bus)
+  bus.connectCPU(cpu)
+
+  cpu.registers.A = 0x10
+  cpu.registers.B = 0x01
+
+  runSingleInstruction(cpu, bus, 0x90)
+
+  assert.equal(cpu.registers.A, 0x0f)
+  // Adder: 0x0 + 0xE + 1 = 0xF, sin carry-out del bit 3.
+  assert.equal(isFlagSet(cpu, Flag.A), false)
+})
+
+test('SUB nibble borrow and adder AC differ for 0x11 - 0x01', () => {
+  const cpu = new Intel8080()
+  const bus = new Bus()
+  cpu.connectBus(bus)
+  bus.connectCPU(cpu)
+
+  cpu.registers.A = 0x11
+  cpu.registers.B = 0x01
+
+  runSingleInstruction(cpu, bus, 0x90)
+
+  assert.equal(cpu.registers.A, 0x10)
+  // Adder: 0x1 + 0xE + 1 = 0x10 > 0xF, con carry-out del bit 3.
   assert.equal(isFlagSet(cpu, Flag.A), true)
 })

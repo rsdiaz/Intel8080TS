@@ -95,7 +95,7 @@ export class Intel8080 {
 
   /**
    * Logs a message to the console if debug mode is enabled.
-   */ 
+   */
   private log(message: string) {
     if (!this.debug) {
       return
@@ -104,7 +104,7 @@ export class Intel8080 {
   }
 
   /**
-   * The 
+   * The
    * @param bus The bus to connect to the CPU, allowing it to read and write memory and I/O ports.
    */
   public connectBus(bus: Bus) {
@@ -224,10 +224,10 @@ export class Intel8080 {
   /**
    * Calcula el resultado de una resta 8-bit y actualiza S, Z, A, P, C.
    *
-   * El flag C aquí actúa como "borrow" (préstamo): se activa cuando el
-   * minuendo es menor que el sustraendo, indicando que la operación
-   * "pidió prestado". El auxiliary carry sigue la misma lógica a nivel
-   * de nibble bajo.
+   * El 8080 no tiene un restador: resta con un adder en complemento a dos
+   * (A + ~B + 1), y AC es el carry de salida del bit 3 de esa suma (el
+   * nibble bajo del sustraendo se invierte). CY sigue siendo el "borrow"
+   * real (el minuendo es menor que el sustraendo).
    */
   private applySubFlags(accumulatorValue: number, value: number, borrowIn = 0) {
     const result = accumulatorValue - value - borrowIn
@@ -237,7 +237,7 @@ export class Intel8080 {
     this.setFlag(Flag.C, accumulatorValue < value + borrowIn)
     this.setFlag(
       Flag.A,
-      (accumulatorValue & 0x0f) - (value & 0x0f) - borrowIn < 0
+      (accumulatorValue & 0x0f) + ((~value & 0x0f) + 1 - borrowIn) > 0x0f
     )
 
     return result8Bit
@@ -582,7 +582,8 @@ export class Intel8080 {
       this.writeRegisterOrMemory(targetRegisterCode, result)
 
       this.updateZeroSignParityFlags(result)
-      this.setFlag(Flag.A, (value & 0x0f) === 0)
+      // Decrementar es restar 1 con adder: AC = carry-out del nibble bajo.
+      this.setFlag(Flag.A, (value & 0x0f) + 0x0f > 0x0f)
 
       return {
         Disassemble: `DCR ${targetRegisterName}`,
@@ -904,7 +905,7 @@ export class Intel8080 {
     }
 
     if (opcode === 0x2f) {
-      this.registers.A = (~this.registers.A) & 0xff
+      this.registers.A = ~this.registers.A & 0xff
       return {
         Disassemble: 'CMA',
         Ticks: 4
@@ -922,7 +923,7 @@ export class Intel8080 {
         ac = (newA & 0x10) !== 0
       }
 
-      if ((newA >> 4) > 9 || oldC) {
+      if (newA >> 4 > 9 || oldC) {
         newA += 0x60
         this.setFlag(Flag.C, true)
       } else {

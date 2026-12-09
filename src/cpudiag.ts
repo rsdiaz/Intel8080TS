@@ -20,6 +20,7 @@ try {
   process.stderr.write(
     `\n[Intel8080] Diagnostic stopped: ${(error as Error).message}\n`
   )
+  // eslint-disable-next-line n/no-process-exit
   process.exit(1)
 }
 

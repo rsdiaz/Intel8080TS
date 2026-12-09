@@ -13,3 +13,6 @@ coverage
 *.env.development
 *.env.test
 *.env.production
+roms/*.COM
+roms/*.com
+roms/*.bin
