@@ -111,20 +111,6 @@ export class Intel8080 {
     this.bus = bus
   }
 
-  private getState() {
-    return {
-      ...this.registers,
-      halted: this.halted,
-      flags: {
-        C: this.isFlagSet(Flag.C),
-        P: this.isFlagSet(Flag.P),
-        A: this.isFlagSet(Flag.A),
-        Z: this.isFlagSet(Flag.Z),
-        S: this.isFlagSet(Flag.S)
-      }
-    }
-  }
-
   private isFlagSet(flag: Flag) {
     return (this.flags & (1 << flag)) !== 0
   }
@@ -252,6 +238,58 @@ export class Intel8080 {
   }
 
   /**
+   * AND lógico (ANA/ANI). Además de S, Z, P y C (a 0), el 8080 pone AC
+   * al OR del bit 3 de ambos operandos. ORA/XRA dejan AC a 0, así que
+   * ANA necesita su propio helper.
+   */
+  private applyAndFlags(accumulatorValue: number, value: number) {
+    const result = accumulatorValue & value
+    this.updateZeroSignParityFlags(result)
+    this.setFlag(Flag.C, false)
+    this.setFlag(Flag.A, ((accumulatorValue | value) & 0x08) !== 0)
+    return result & 0xff
+  }
+
+  /**
+   * DAA: Decimal Adjust Accumulator.
+   *
+   * El 8080 no tiene aritmética BCD nativa: ADD/SUB trabajan en binario y
+   * DAA "corrige" el acumulador tras la operación para que cada nibble sea
+   * un dígito decimal válido (0-9).
+   *
+   * Reglas (Intel):
+   *   1. Si el nibble bajo > 9 ó AC=1, se suma 0x06.
+   *   2. Si el nibble alto > 9 (o el valor completo > 0x99) ó C=1, se suma
+   *      0x60 y C queda a 1.
+   *   3. S, Z y P se calculan sobre el resultado; AC refleja el acarreo del
+   *      nibble bajo que produce la corrección.
+   *
+   * La corrección se calcula **antes** de aplicarla, con los nibbles
+   * originales; por eso no hace falta reexaminar el acumulador a medias.
+   */
+  private decimalAdjust(accumulatorValue: number) {
+    let correction = 0
+    let carry = this.isFlagSet(Flag.C)
+    const lowNibble = accumulatorValue & 0x0f
+
+    if (lowNibble > 9 || this.isFlagSet(Flag.A)) {
+      correction |= 0x06
+    }
+
+    if (accumulatorValue > 0x99 || this.isFlagSet(Flag.C)) {
+      correction |= 0x60
+      carry = true
+    }
+
+    const result = (accumulatorValue + correction) & 0xff
+    this.setFlag(Flag.A, lowNibble + (correction & 0x0f) > 0x0f)
+    this.setFlag(Flag.C, carry)
+    this.updateZeroSignParityFlags(result)
+
+    return result
+  }
+
+  /**
    * Tabla de condiciones del 8080. Cada instrucción condicional
    * (Jcc, Ccc, Rcc) codifica una de estas 8 condiciones en sus bits 5-3.
    *
@@ -298,15 +336,6 @@ export class Intel8080 {
     const highByte = this.getNextByte()
 
     return (highByte << 8) | lowByte
-  }
-
-  private opcodeTable = {
-    '0x00': () => ({ Disassemble: 'NOP', Ticks: 4 }),
-    '0xD3': () => this.out(this.getNextByte()),
-    '0xDB': () => this.in(this.getNextByte()),
-    '0x76': () => this.halt(),
-    '0xF3': () => ({ Disassemble: 'DI', Ticks: 4 }),
-    '0xFB': () => ({ Disassemble: 'EI', Ticks: 4 })
   }
 
   private registerCodeMap: RegisterOrMemoryName[] = [
@@ -514,7 +543,7 @@ export class Intel8080 {
       const srcRegisterCode = opcode & 0x07
       const srcRegisterName = this.getRegisterNameByCode(srcRegisterCode)
       const value = this.readRegisterOrMemory(srcRegisterCode)
-      this.registers.A = this.applyLogicalFlags(this.registers.A & value, true)
+      this.registers.A = this.applyAndFlags(this.registers.A, value)
 
       return {
         Disassemble: `ANA ${srcRegisterName}`,
@@ -639,10 +668,7 @@ export class Intel8080 {
 
     if (opcode === 0xe6) {
       const immediateValue = this.getNextByte()
-      this.registers.A = this.applyLogicalFlags(
-        this.registers.A & immediateValue,
-        true
-      )
+      this.registers.A = this.applyAndFlags(this.registers.A, immediateValue)
       return {
         Disassemble: `ANI #0x${immediateValue.toString(16).padStart(2, '0')}`,
         Ticks: 7
@@ -913,27 +939,7 @@ export class Intel8080 {
     }
 
     if (opcode === 0x27) {
-      const oldA = this.registers.A
-      const oldC = this.isFlagSet(Flag.C)
-      let newA = oldA
-      let ac = false
-
-      if ((newA & 0x0f) > 9 || this.isFlagSet(Flag.A)) {
-        newA += 6
-        ac = (newA & 0x10) !== 0
-      }
-
-      if (newA >> 4 > 9 || oldC) {
-        newA += 0x60
-        this.setFlag(Flag.C, true)
-      } else {
-        this.setFlag(Flag.C, false)
-      }
-
-      this.setFlag(Flag.A, ac)
-      this.registers.A = newA & 0xff
-      this.updateZeroSignParityFlags(this.registers.A)
-
+      this.registers.A = this.decimalAdjust(this.registers.A)
       return {
         Disassemble: 'DAA',
         Ticks: 4
@@ -1141,16 +1147,6 @@ export class Intel8080 {
       return this.in(this.getNextByte())
     }
 
-    if (opcode === 0x2f) {
-      this.registers.A = ~this.registers.A & 0xff
-      return { Disassemble: 'CMA', Ticks: 4 }
-    }
-
-    if (opcode === 0xe9) {
-      this.registers.programCounter = this.getHLAddress()
-      return { Disassemble: 'PCHL', Ticks: 5 }
-    }
-
     if (opcode === 0xf3) {
       this.interruptsEnabled = false
       return { Disassemble: 'DI', Ticks: 4 }
@@ -1177,45 +1173,6 @@ export class Intel8080 {
       this.registers.L = spLow
       this.registers.H = spHigh
       return { Disassemble: 'XTHL', Ticks: 18 }
-    }
-
-    if (opcode === 0x27) {
-      // DAA: Decimal Adjust Accumulator.
-      //
-      // El 8080 no tiene aritmética BCD nativa: las instrucciones ADD,
-      // SUB, etc. trabajan en binario. DAA "corrige" el acumulador tras
-      // una operación aritmética para que el resultado sea válido en
-      // BCD (Binary-Coded Decimal, donde cada nibble representa un
-      // dígito decimal 0-9).
-      //
-      // Reglas (oficial Intel):
-      //   1. Si el nibble bajo > 9 ó AC=1, se suma 0x06 al acumulador.
-      //   2. Si tras el paso 1 el nibble alto > 9 ó C=1, se suma 0x60.
-      //   3. Los flags S, Z, P se calculan sobre el resultado final;
-      //      C se setea si hubo carry en el paso 2 (o ya estaba a 1);
-      //      AC se setea si hubo carry del nibble bajo en el paso 1.
-      const value = this.registers.A
-      let correction = 0
-      let carry = this.isFlagSet(Flag.C)
-      const lowNibble = value & 0x0f
-
-      if (lowNibble > 9 || this.isFlagSet(Flag.A)) {
-        correction |= 0x06
-      }
-
-      if (value > 0x99 || this.isFlagSet(Flag.C)) {
-        correction |= 0x60
-        carry = true
-      }
-
-      const result = value + correction
-      const result8Bit = result & 0xff
-
-      this.setFlag(Flag.A, lowNibble + (correction & 0x0f) > 0x0f)
-      this.setFlag(Flag.C, carry)
-      this.updateZeroSignParityFlags(result8Bit)
-      this.registers.A = result8Bit
-      return { Disassemble: 'DAA', Ticks: 4 }
     }
 
     return null
@@ -1337,10 +1294,11 @@ export class Intel8080 {
     return `${addrStr}  ${bytesStr}  ${mnemStr}  ${regs} [${flagBits}] (${ticks}t)`
   }
 
-  public executeNextInstruction() {
-    const opcodeAddress = this.registers.programCounter
-    const opcode = this.getNextByte()
-
+  /**
+   * Decodifica y ejecuta el opcode, devolviendo sus metadatos
+   * (desensamblado y ticks). Lanza si el opcode no está implementado.
+   */
+  private executeOpcode(opcode: number, opcodeAddress: number) {
     const result =
       this.executeTransferInstruction(opcode) ??
       this.executeAluInstruction(opcode) ??
@@ -1365,11 +1323,35 @@ export class Intel8080 {
       )
     }
 
+    return result
+  }
+
+  /**
+   * Ejecuta la instrucción apuntada por PC sin construir metadatos.
+   *
+   * Es el camino de los bucles masivos (conformance, `executeProgram`):
+   * recorrer millones de instrucciones no debe pagar la creación de
+   * objetos por instrucción. Para step/trace usa `executeNextInstruction`.
+   */
+  public executeInstruction() {
+    const opcodeAddress = this.registers.programCounter
+    const opcode = this.getNextByte()
+    this.executeOpcode(opcode, opcodeAddress)
+  }
+
+  /**
+   * Ejecuta una instrucción y devuelve qué se ejecutó y cuántos ticks
+   * habría costado. Lo usan el REPL y el debugger web.
+   */
+  public executeNextInstruction() {
+    const opcodeAddress = this.registers.programCounter
+    const opcode = this.getNextByte()
+    const result = this.executeOpcode(opcode, opcodeAddress)
+
     return {
       LastInstructionDisassembly: result.Disassemble,
       LastInstructionTicks: result.Ticks,
-      LastInstructionAddress: opcodeAddress,
-      CPUState: this.getState()
+      LastInstructionAddress: opcodeAddress
     }
   }
 }

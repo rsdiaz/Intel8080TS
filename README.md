@@ -188,7 +188,7 @@ graph TD
     Bus --> WriteDev[Write Devices<br/><i>port → Device</i>]
     Bus --> ReadDev[Read Devices<br/><i>port → Device</i>]
     WriteDev --> ConsoleDevice
-    WriteDev --> BdosDevice
+    WriteDev --> DiagDevice[DiagnosticDevice]
     ReadDev --> CustomDev[Tu Device personalizado]
 ```
 
@@ -216,8 +216,8 @@ graph TD
 | `examples/05-string-print.ts` | `string-print`: imprime una cadena `$`-terminada con un bucle `CMP`.                                                        |
 | `ExampleComputer.ts`     | Conecta `ConsoleDevice` al puerto `0x01`.                                                                                       |
 | `ConsoleDevice.ts`       | Device que imprime caracteres en `stdout`.                                                                                      |
-| `CpuDiagComputer.ts`     | Inyecta trampolín BDOS en `0x0005`; `runDiagnostic` carga la ROM en `0x0100` con `SP=0xF000`.                                   |
-| `BdosDevice.ts`          | Stub CP/M BDOS: función 2 (char en `E`) y función 9 (cadena `$` apuntada por `DE`).                                             |
+| `CpuDiagComputer.ts`     | Harness de diagnóstico: `OUT 0` en `0x0000`, trampolín BDOS (`OUT 1 ; RET`) en `0x0005`; `runDiagnostic` carga la ROM en `0x0100` con `SP=0xF000`. |
+| `DiagnosticDevice.ts`    | E/S del harness de tests: `OUT 0` = stop, `OUT 1` = BDOS (funciones 2 y 9), `IN` = 0x00.                                          |
 | `cpudiag.ts`             | CLI `pnpm run cpudiag`: ROM opcional; sin argumento usa `roms/CPUDIAG.COM`; `--trace` escribe en stderr.                       |
 | `repl.ts`                | REPL `pnpm run repl`: ROM opcional cargada en `0x0100`; comandos `step`, `run`, breakpoints, `regs`, `mem`, `disasm`.           |
 
@@ -416,26 +416,47 @@ MICROCOSM ASSOCIATES 8080/8085 CPU DIAGNOSTIC
  CPU IS OPERATIONAL
 ```
 
-### Cómo funciona el stub BDOS
+### Cómo funciona el harness de diagnóstico
 
-`CpuDiagComputer` inyecta en RAM:
+`CpuDiagComputer` replica el convenio de los harnesses clásicos del 8080
+(el mismo que usa [superzazu/8080](https://github.com/superzazu/8080)):
 
-- `0x0000`: `HLT` (vector de warm boot — detiene el emulador si el programa retorna a 0).
-- `0x0005`: `OUT 0xFF ; RET` (entrada BDOS — todas las llamadas se redirigen al puerto `0xFF`).
+- `0x0000`: `OUT 0` — vector de warm boot y **señal de fin de test**. Si el
+  programa salta a 0, la emulación se detiene (no hace falta `HLT`).
+- `0x0005`: `OUT 1 ; RET` — entrada BDOS de CP/M. La llamada acaba en
+  `DiagnosticDevice`, que inspecciona los registros:
+  - `C == 2`: imprime el carácter de `E`.
+  - `C == 9`: imprime la cadena `$`-terminada apuntada por `DE`.
+- `IN` en cualquier puerto devuelve `0x00` (no hay teclado ni sensores).
 
-`BdosDevice` está conectado al puerto `0xFF` y, al recibir un write, inspecciona los registros del CPU:
+Este convenio hace que los recuentos de instrucciones sean comparables con
+el emulador de referencia.
 
-- Si `C == 2`: imprime el carácter en el registro `E`.
-- Si `C == 9`: imprime la cadena `$`-terminada apuntada por `DE`.
+### Suite de conformidad
 
-Es suficiente para CPUDIAG, TST8080 y la mayoría de diagnósticos de la era CP/M.
-
-### Otros diagnósticos compatibles
+`pnpm run conformance` ejecuta los ROMs de `roms/` y compara el número de
+instrucciones con la referencia:
 
 ```bash
-pnpm run cpudiag roms/TST8080.COM
-pnpm run cpudiag roms/8080PRE.COM
-pnpm run cpudiag roms/8080EXM.COM   # exhaustivo, tarda minutos
+pnpm run conformance          # 8080PRE + TST8080 + CPUTEST (~10 s)
+pnpm run conformance --long   # añade 8080EXER y 8080EXM (~6 min cada uno)
+```
+
+Salida esperada (referencia: superzazu/8080):
+
+| ROM          | Instrucciones | Resultado |
+| ------------ | ------------- | --------- |
+| `8080PRE.COM`  | 1.061         | PASS      |
+| `TST8080.COM`  | 651           | PASS      |
+| `CPUTEST.COM`  | 33.971.311    | PASS      |
+| `8080EXER.COM` | 2.919.043.197 | PASS      |
+| `8080EXM.COM`  | 2.919.050.698 | PASS      |
+
+Los exercisers están fuera de la pasada por defecto porque cada uno ronda
+los 2.900 millones de instrucciones. Para correr un único ROM:
+
+```bash
+pnpm run cpudiag roms/CPUTEST.COM
 ```
 
 ---
@@ -448,7 +469,7 @@ La suite usa `node:test` (incluido en Node.js, sin dependencias). Se compila a `
 pnpm test
 ```
 
-Cobertura actual: **54 tests** (54 llamadas a `test()`) distribuidos en **17 archivos**:
+Cobertura actual: **68 tests** (68 llamadas a `test()`) distribuidos en **18 archivos**:
 
 | Archivo                                | Foco                                            |
 | -------------------------------------- | ----------------------------------------------- |
@@ -469,6 +490,7 @@ Cobertura actual: **54 tests** (54 llamadas a `test()`) distribuidos en **17 arc
 | `unsupported-opcode.test.ts`           | Error claro en opcodes indocumentados.          |
 | `capture-device.test.ts`               | Acumulación de salida en `CaptureDevice`.       |
 | `disassemble.test.ts`                  | Mnemónicos/longitudes y `null` en indocumentados. |
+| `diagnostic-computer.test.ts`          | Harness `CpuDiagComputer`: `OUT 0`, BDOS por `OUT 1`, `IN` = 0. |
 
 ---
 

@@ -4,12 +4,19 @@ import { Computer } from './core/Computer'
 import { Device } from './core/Device'
 
 /**
- * Mínimo stub de CP/M BDOS. Se invoca cuando el programa hace `CALL 0x0005`.
- * Soporta las dos llamadas usadas por CPUDIAG y la mayoría de diagnósticos:
- *   - Function 2 (C=2): imprimir el carácter contenido en E.
- *   - Function 9 (C=9): imprimir cadena terminada en '$' apuntada por DE.
+ * Dispositivo de E/S para los ROMs de diagnóstico CP/M (CPUTEST, TST8080,
+ * 8080EXER…). Sigue el convenio de los harnesses clásicos del 8080:
+ *
+ *  - `OUT 0`  : el programa ha terminado (señal de stop; no es HLT).
+ *  - `OUT 1`  : consola/BDOS. El byte de función está en C:
+ *               · C=2 → imprime el carácter de E.
+ *               · C=9 → imprime la cadena apuntada por DE hasta '$'.
+ *  - `IN`     : cualquier puerto devuelve 0x00 (no hay teclado ni sensores).
+ *
+ * Los ROMs llaman a `CALL 0x0005` (entrada BDOS de CP/M); `CpuDiagComputer`
+ * parchea allí un `OUT 1 ; RET` para que la llamada acabe en este objeto.
  */
-export class BdosDevice implements Device {
+export class DiagnosticDevice implements Device {
   private output: (char: string) => void
 
   constructor(
@@ -19,11 +26,23 @@ export class BdosDevice implements Device {
     this.output = output ?? ((char: string) => process.stdout.write(char))
   }
 
-  read(port: number): number {
-    throw new Error(`BDOS read not supported on port ${port}`)
+  read(): number {
+    return 0x00
   }
 
-  write(_port: number, _value: number): void {
+  write(port: number): void {
+    if (port === 0) {
+      // Señal estándar de fin de test: el bucle de ejecución se detiene.
+      this.computer.cpu.halted = true
+      return
+    }
+
+    if (port === 1) {
+      this.handleBdosCall()
+    }
+  }
+
+  private handleBdosCall() {
     const functionCode = this.computer.getRegisterValue('C') & 0xff
 
     if (functionCode === 2) {

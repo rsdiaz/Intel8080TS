@@ -4,7 +4,31 @@ import process from 'node:process'
 
 import { CpuDiagComputer } from './CpuDiagComputer'
 
-const DEFAULT_MAX_INSNS = 2_000_000_000
+/**
+ * ROMs lentos: cada uno ejecuta ~2.900 millones de instrucciones (unos
+ * 13 minutos con este emulador). No entran en la pasada por defecto; se
+ * activan con `--long`.
+ */
+const LONG_ROMS = new Set(['8080EXER.COM', '8080EXM.COM'])
+
+/** Tope por defecto de la pasada rápida: corta bucles infinitos en ~2 min. */
+const DEFAULT_MAX_INSNS = 500_000_000
+
+/** Tope por defecto con `--long` (los exercisers necesitan ~2.9e9). */
+const LONG_MAX_INSNS = 5_000_000_000
+
+/**
+ * Número de instrucciones que ejecuta cada ROM en el emulador de
+ * referencia (superzazu/8080 con el harness OUT 0 / OUT 1). Sirve para
+ * detectar divergencias de control de flujo aunque el ROM "termine".
+ */
+const REFERENCE_INSTRUCTIONS: Record<string, number> = {
+  '8080PRE.COM': 1_061,
+  'TST8080.COM': 651,
+  'CPUTEST.COM': 33_971_311,
+  '8080EXER.COM': 2_919_043_197,
+  '8080EXM.COM': 2_919_050_698
+}
 
 /**
  * Marcadores que indican que un ROM de diagnóstico ha fallado. Se busca la
@@ -20,15 +44,18 @@ const FAIL_PATTERNS = [
 ]
 
 /**
- * ROMs conocidos cuyo éxito se reconoce por un mensaje concreto. Para el
- * resto basta con que la CPU se detenga sin marcadores de fallo.
+ * ROMs cuyo éxito se reconoce por un mensaje concreto. Para el resto basta
+ * con que la CPU se detenga sin marcadores de fallo.
  */
 const KNOWN_SUCCESS_MARKERS: Record<string, string> = {
   '8080PRE.COM': 'Preliminary tests complete',
-  'TST8080.COM': 'CPU IS OPERATIONAL'
+  'TST8080.COM': 'CPU IS OPERATIONAL',
+  'CPUTEST.COM': 'CPU TESTS OK',
+  '8080EXER.COM': 'Tests complete',
+  '8080EXM.COM': 'Tests complete'
 }
 
-type Result = 'PASS' | 'FAIL'
+type Result = 'PASS' | 'FAIL' | 'SKIP'
 
 /** Error de línea de comandos: se traduce a exit 2 mostrando el uso. */
 class UsageError extends Error {}
@@ -47,34 +74,45 @@ interface TestResult {
   rom: string
   result: Result
   instructions: number
+  reference: number | undefined
   elapsedMs: number
   detail: string
 }
 
 const usage = (stream: 'stdout' | 'stderr' = 'stdout') => {
-  process[stream].write(`Uso: pnpm run conformance [--max-insns N]
+  process[stream].write(`Uso: pnpm run conformance [--long] [--max-insns N]
 
-Ejecuta todos los ROMs de diagnóstico de roms/*.COM y roms/*.com.
+Ejecuta los ROMs de diagnóstico de roms/*.COM y roms/*.com.
 
 Opciones:
+  --long          Incluye los exercisers lentos (8080EXER, 8080EXM:
+                  ~2.900 millones de instrucciones cada uno).
   --max-insns N   Tope de instrucciones por ROM (0 = sin tope).
-                  Por defecto ${DEFAULT_MAX_INSNS.toLocaleString('en-US')}.
+                  Por defecto ${DEFAULT_MAX_INSNS.toLocaleString('en-US')}
+                  (${LONG_MAX_INSNS.toLocaleString('en-US')} con --long).
 `)
 }
 
 interface Options {
   help: boolean
-  maxInstructions: number
+  long: boolean
+  maxInstructions: number | undefined
 }
 
-const parseMaxInstructions = (args: string[]): Options => {
-  let maxInstructions = DEFAULT_MAX_INSNS
+const parseOptions = (args: string[]): Options => {
+  let long = false
+  let maxInstructions: number | undefined
 
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]
 
     if (arg === '--help' || arg === '-h') {
-      return { help: true, maxInstructions }
+      return { help: true, long, maxInstructions }
+    }
+
+    if (arg === '--long') {
+      long = true
+      continue
     }
 
     if (arg === '--max-insns' || arg.startsWith('--max-insns=')) {
@@ -99,7 +137,7 @@ const parseMaxInstructions = (args: string[]): Options => {
     throw new UsageError(`Argumento desconocido: ${arg}`)
   }
 
-  return { help: false, maxInstructions }
+  return { help: false, long, maxInstructions }
 }
 
 /** Lista los ROMs de `roms/` (sin recursión) ordenados por nombre. */
@@ -148,7 +186,7 @@ const runRom = (romPath: string, maxInstructions: number): RunResult => {
         break
       }
 
-      computer.cpu.executeNextInstruction()
+      computer.cpu.executeInstruction()
       instructions++
     }
   } catch (caught) {
@@ -207,6 +245,7 @@ const classify = (romPath: string, run: RunResult): TestResult => {
     rom,
     result,
     instructions: run.instructions,
+    reference: REFERENCE_INSTRUCTIONS[rom],
     elapsedMs: run.elapsedMs,
     detail
   })
@@ -243,13 +282,37 @@ const classify = (romPath: string, run: RunResult): TestResult => {
   return makeResult('PASS', lastNonEmptyLine(run.output))
 }
 
+const formatNumber = (value: number | undefined) =>
+  value === undefined ? '-' : value.toLocaleString('en-US')
+
+const formatDelta = (entry: TestResult) => {
+  if (entry.reference === undefined) {
+    return ''
+  }
+
+  const delta = entry.instructions - entry.reference
+  if (delta === 0) {
+    return ''
+  }
+
+  return ` (${delta > 0 ? '+' : ''}${delta.toLocaleString('en-US')})`
+}
+
 const formatTable = (results: TestResult[]) => {
-  const headers = ['ROM', 'RESULT', 'INSTRUCCIONES', 'TIEMPO', 'DETALLE']
+  const headers = [
+    'ROM',
+    'RESULT',
+    'INSTRUCCIONES',
+    'REFERENCIA',
+    'TIEMPO',
+    'DETALLE'
+  ]
   const rows = results.map((entry) => [
     entry.rom,
     entry.result,
-    entry.instructions.toLocaleString('en-US'),
-    `${(entry.elapsedMs / 1000).toFixed(2)}s`,
+    entry.instructions.toLocaleString('en-US') + formatDelta(entry),
+    formatNumber(entry.reference),
+    entry.elapsedMs > 0 ? `${(entry.elapsedMs / 1000).toFixed(2)}s` : '-',
     entry.detail
   ])
 
@@ -276,7 +339,7 @@ const main = () => {
   let options: Options
 
   try {
-    options = parseMaxInstructions(process.argv.slice(2))
+    options = parseOptions(process.argv.slice(2))
   } catch (error) {
     if (error instanceof UsageError) {
       process.stderr.write(`${error.message}\n`)
@@ -293,13 +356,20 @@ const main = () => {
     return
   }
 
-  const { maxInstructions } = options
-  const roms = findRoms()
+  const maxInstructions =
+    options.maxInstructions ??
+    (options.long ? LONG_MAX_INSNS : DEFAULT_MAX_INSNS)
+  const allRoms = findRoms()
 
-  if (roms.length === 0) {
+  if (allRoms.length === 0) {
     process.stdout.write('conformance: no hay ROMs, saltando\n')
     return
   }
+
+  const skipped = options.long
+    ? []
+    : allRoms.filter((rom) => LONG_ROMS.has(rom))
+  const roms = allRoms.filter((rom) => options.long || !LONG_ROMS.has(rom))
 
   const capLabel =
     maxInstructions === 0
@@ -307,8 +377,14 @@ const main = () => {
       : `${maxInstructions.toLocaleString('en-US')} instrucciones`
 
   process.stdout.write(
-    `\n[Intel8080] Conformance: ${roms.length} ROM(s), tope ${capLabel}\n\n`
+    `\n[Intel8080] Conformance: ${roms.length} ROM(s), tope ${capLabel}\n`
   )
+  if (skipped.length > 0) {
+    process.stdout.write(
+      `[Intel8080] Omitidos por lentos (usa --long): ${skipped.join(', ')}\n`
+    )
+  }
+  process.stdout.write('\n')
 
   const results: TestResult[] = []
 
@@ -320,7 +396,7 @@ const main = () => {
   }
 
   const passed = results.filter((entry) => entry.result === 'PASS').length
-  const failed = results.length - passed
+  const failed = results.filter((entry) => entry.result === 'FAIL').length
 
   process.stdout.write(`\n${formatTable(results)}\n`)
   process.stdout.write(`\nResumen: ${passed} PASS, ${failed} FAIL\n`)
