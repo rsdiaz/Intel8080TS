@@ -209,7 +209,9 @@ const cmdMem = (rawAddr: string | undefined, rawCount: string | undefined) => {
       bytes.push(hex8(byte))
       ascii.push(byte >= 0x20 && byte < 0x7f ? String.fromCharCode(byte) : '.')
     }
-    out(`  0x${hex16(rowAddr)}  ${bytes.join(' ').padEnd(47)}  ${ascii.join('')}`)
+    out(
+      `  0x${hex16(rowAddr)}  ${bytes.join(' ').padEnd(47)}  ${ascii.join('')}`
+    )
   }
 }
 
@@ -217,8 +219,7 @@ const cmdDisasm = (
   rawAddr: string | undefined,
   rawCount: string | undefined
 ) => {
-  let addr =
-    parseAddress(rawAddr) ?? computer.cpu.registers.programCounter
+  let addr = parseAddress(rawAddr) ?? computer.cpu.registers.programCounter
   const count = rawCount ? parseInt(rawCount, 10) : 10
   if (Number.isNaN(count) || count <= 0) {
     out(`Invalid count: ${rawCount}`)
@@ -330,5 +331,6 @@ rl.on('line', (line) => {
 
 rl.on('close', () => {
   out('\nBye.')
+  // eslint-disable-next-line n/no-process-exit
   process.exit(0)
 })

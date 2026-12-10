@@ -16,6 +16,9 @@ const tsPlugin = tsPluginRaw.default ?? tsPluginRaw
 /** @type {import('eslint').Linter.Config[]} */
 export default [
   {
+    ignores: [".tmp-test/", "dist/", "coverage/"]
+  },
+  {
     files: ["**/*.{ts,tsx,mts,cts}"],
     languageOptions: {
       parser: tsParser,

@@ -1,7 +1,8 @@
+import fs from 'node:fs'
+
 import { Bus } from './Bus'
 import { Intel8080 } from './Intel8080'
 import { Memory } from './Memory'
-import fs from 'node:fs'
 
 export class Computer {
   public readonly cpu: Intel8080
@@ -20,7 +21,10 @@ export class Computer {
     this.bus.connectMemory(this.memory)
   }
 
-  public loadProgram(program: number[] | Uint8Array, startAddress: number = 0x2000) {
+  public loadProgram(
+    program: number[] | Uint8Array,
+    startAddress: number = 0x2000
+  ) {
     for (let i = 0; i < program.length; i++) {
       this.bus.writeRam(program[i], startAddress + i)
     }

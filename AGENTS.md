@@ -30,7 +30,7 @@
 - `src/ExampleComputer.ts` wires a `ConsoleDevice` onto bus write port `0x01`.
 - `src/CpuDiagComputer.ts` wires a `BdosDevice` on port `0xFF` and patches a CP/M BDOS trampoline at `0x0005` to run `.COM` diagnostic ROMs.
 - `src/server.ts` HTTP server (zero deps, `node:http`) for the web debugger; serves `public/` static files + REST API.
-- `src/run8080exer.ts`: standalone harness for `8080EXER.COM`; not exposed as an npm script.
+- `src/conformance.ts`: CLI entrypoint de `pnpm run conformance`; ejecuta todos los ROMs de `roms/*.COM`/`*.com` con `CpuDiagComputer`, con tope de instrucciones configurable (`--max-insns N`) y resumen PASS/FAIL.
 - `public/` frontend files: `index.html`, `style.css`, `app.js` (vanilla JS).
 - Core emulator pieces live under `src/core/`:
   - `Intel8080.ts` CPU + opcode dispatch (decodificación por patrones de bits).

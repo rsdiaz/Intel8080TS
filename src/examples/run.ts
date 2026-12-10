@@ -32,12 +32,14 @@ const name = args.find((arg) => !arg.startsWith('--'))
 
 if (!name) {
   printUsage()
+  // eslint-disable-next-line n/no-process-exit
   process.exit(0)
 }
 
 if (!(name in runners)) {
   process.stderr.write(`\nUnknown example: "${name}"\n`)
   printUsage()
+  // eslint-disable-next-line n/no-process-exit
   process.exit(1)
 }
 
