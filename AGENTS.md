@@ -1,5 +1,19 @@
 # AGENTS Notes
 
+## Principios didácticos (invariantes)
+
+Este repo existe para **enseñar cómo funciona un 8080**, no para ganar benchmarks. Lo que sigue son restricciones duras: un cambio que las incumpla se rechaza, por muy verde que esté el CI.
+
+- **Legibilidad antes que rendimiento.** Si un cambio hace el código más rápido pero menos claro, no entra. La única excepción es que el dueño lo pida explícitamente; en ese caso el motivo y la pérdida de claridad se documentan en el PR y en un comentario junto al código.
+- **Nada de tablas de 256 entradas** para decodificar opcodes. Se mantiene la decodificación por patrones de bits y máscaras (`(opcode & MASCARA) === VALOR`, `(opcode >> N) & 0x07`), igual que el silicio. Ver [Decodificación por patrones de bits](README.md#decodificación-por-patrones-de-bits).
+- **Todo comportamiento no obvio del hardware lleva un comentario con el _por qué_, no el _qué_.** El código ya dice qué hace; el comentario explica por qué el chip se comporta así. Ejemplos reales del repo:
+  - El 8080 no tiene restador: resta con un adder en complemento a dos (`A + ~B + 1`). Por eso AC es el carry-out del bit 3 de esa suma y **no** un borrow; CY sí es el borrow real. Ver `applySubFlags`.
+  - `ANA`/`ANI` ponen AC al OR del bit 3 de ambos operandos, no al acarreo; `ORA`/`XRA` lo dejan a 0. Ver `applyAndFlags`.
+  - `DAA` calcula la corrección con los nibbles originales del acumulador antes de aplicarla; recalcularla sobre el valor ya corregido da otro resultado. Ver `decimalAdjust`.
+- **Un concepto, un sitio.** Cada instrucción o familia vive en su método `execute*Instruction`. Si un caso necesita semántica propia, merece un helper con nombre (`applyAndFlags`, `decimalAdjust`) en vez de un `if` enterrado en mitad de una rama. Si dudas de dónde va un opcode, va en el método de la familia más afín.
+- **Los tests también enseñan.** Un test de una rareza debe nombrar la rareza en el título y, si aporta, citar la fuente: manual Intel, ROM de diagnóstico o emulador de referencia. Un test sin contexto se borra en el primer refactor.
+- **Todo fix de precisión trae tres cosas:** el caso que fallaba (entrada y salida esperada), la explicación del hardware y un test de regresión. Sin las tres, no entra.
+
 ## Repo reality check
 
 - Single-package TypeScript project (no monorepo/workspaces).
@@ -47,7 +61,7 @@ Set oficial completo del Intel 8080 implementado (~244 opcodes), incluyendo DAA,
 
 ## Agent gotchas
 
-- Toda la decodificación se hace en métodos `execute*Instruction` con máscaras de bits. Para añadir un opcode nuevo, encuentra el método más afín y agrega una rama; evita reintroducir tablas grandes.
+- Para añadir un opcode nuevo, encuentra el método `execute*Instruction` más afín y agrega una rama. La decodificación por máscaras es un invariante (ver «Principios didácticos»).
 - `Bus` auto-inicializa un `Memory` en su constructor para que los tests puedan usarlo sin `connectMemory`. El `cpu` sí requiere `connectCPU` (usa `definite assignment`).
 - `Computer.executeProgram()` corre `while (!cpu.halted)`. No resetea PC.
 - Hay dos caminos de ejecución: `cpu.executeInstruction()` (sin metadatos, para bucles masivos) y `cpu.executeNextInstruction()` (devuelve desensamblado/ticks, para REPL y debugger). No añadas trabajo por instrucción al primero.

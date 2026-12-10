@@ -2,7 +2,7 @@
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Tests](https://img.shields.io/badge/tests-54%2F54-brightgreen)](#tests)
+[![Tests](https://img.shields.io/badge/tests-68%2F68-brightgreen)](#tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![pnpm](https://img.shields.io/badge/pnpm-11.3.0-F69220?logo=pnpm&logoColor=white)](https://pnpm.io/)
 
@@ -17,7 +17,9 @@ El objetivo no es ser el emulador más rápido del mundo, sino el más **legible
 - [Características](#características)
 - [Inicio rápido](#inicio-rápido)
 - [Scripts disponibles](#scripts-disponibles)
+- [Web debugger](#web-debugger)
 - [Arquitectura](#arquitectura)
+- [Cómo leer este emulador](#cómo-leer-este-emulador)
 - [Decodificación por patrones de bits](#decodificación-por-patrones-de-bits)
 - [Cobertura de opcodes](#cobertura-de-opcodes)
 - [Cómo extender el emulador](#cómo-extender-el-emulador)
@@ -37,7 +39,7 @@ El objetivo no es ser el emulador más rápido del mundo, sino el más **legible
 - **Bus de I/O** con dispositivos conectables a puertos individuales.
 - **Carga de binarios `.COM`** desde disco con `loadProgramFromFile`.
 - **Stub CP/M BDOS** (funciones 2 y 9) para correr ROMs de diagnóstico estándar.
-- **Suite de 54 tests** unitarios e integración (`node:test`, sin dependencias) en 17 archivos.
+- **Suite de 68 tests** unitarios e integración (`node:test`, sin dependencias) en 18 archivos.
 - **Ejemplos ejecutables** (`hello`, `factorial`, `fibonacci`, `multiply`, `string-print`) y **REPL** interactivo para depurar paso a paso.
 - **Disassembler básico** integrado: cada instrucción ejecutada devuelve su mnemónico.
 - **Web debugger interactivo** con panel de registros, disassembly, memoria, breakpoints y log de salida.
@@ -247,6 +249,43 @@ sequenceDiagram
         end
     end
 ```
+
+---
+
+## Cómo leer este emulador
+
+Si abres el repo para aprender cómo funciona un CPU por dentro, este es el orden con menos fricción. No hace falta leerlo todo: cada paso existe para que el siguiente se entienda sin saltos.
+
+### Orden de lectura recomendado
+
+1. **`src/index.ts`** — el menú de scripts. No ejecuta ningún programa; sirve para saber qué se le puede pedir al repo antes de tocar código.
+2. **`src/core/Computer.ts`** — el _composition root_. Crea CPU, bus y memoria y los cablea entre sí. Si entiendes este archivo, el resto encaja: todo lo demás cuelga de aquí.
+3. **`src/core/Memory.ts` y `src/core/Bus.ts`** — lo simple primero. `Memory` es un `Uint8Array` de 64 KB con direcciones enmascaradas a 16 bits; `Bus` es un router: memoria a un lado, dispositivos indexados por puerto al otro, y un error claro si nadie está conectado. Sin lógica de CPU, se leen en cinco minutos.
+4. **`src/core/Intel8080.ts`** — la CPU, y el archivo grande del repo. No lo leas de arriba abajo: ve por familias. Empieza por `executeTransferInstruction` (MOV/MVI/LXI), sigue con `executeAluInstruction` y `executeControlFlowInstruction`, y deja `executeMiscInstruction` (HLT, IN/OUT, XTHL, PCHL, DI/EI) para el final. Ojo: `CMA` y `DAA` viven en `executeRotateInstruction`, junto a las rotaciones. Cada familia es independiente del resto.
+5. **`src/ConsoleDevice.ts` y `src/DiagnosticDevice.ts`** — los dos dispositivos reales, y los dos modelos mentales de E/S: uno escribe caracteres en stdout; el otro implementa el convenio de los ROMs de CP/M (`OUT 0` detiene la emulación, `OUT 1` es la entrada BDOS). Con estos dos ya sabes cómo se conecta hardware simulado.
+6. **`src/conformance.ts`** — cómo se demuestra que todo lo anterior es correcto: los mismos ROMs de diagnóstico contra un emulador de referencia, comparando el número exacto de instrucciones ejecutadas. Es lo que convierte «parece que funciona» en «funciona».
+
+El diagrama de [Flujo de ejecución](#flujo-de-ejecución) resume el ciclo fetch → decode → execute que vas a ver repetido en el paso 4.
+
+### Quiero entender X → lee Y
+
+| Quiero entender… | Lee… |
+| --- | --- |
+| Registros, pares y el pseudo-registro `M` | `Register` y `readRegisterOrMemory` en `src/core/Intel8080.ts`. `M` no es un registro: es `(HL)`, memoria. |
+| Flags y PSW | `enum Flag`, `getFlagsByte`/`setFlagsFromByte` y el comentario del layout en `Intel8080.ts`. Los bits 5, 3 y 1 del byte de flags son fijos; si los tocas, `PUSH PSW` deja de hacer round-trip. |
+| Decodificación por máscaras | [Decodificación por patrones de bits](#decodificación-por-patrones-de-bits) y la cadena de `executeOpcode` al final de `Intel8080.ts`. |
+| Ciclo de instrucción | `executeInstruction` (sin metadatos, para bucles masivos) y `executeNextInstruction` (devuelve desensamblado y ticks, para REPL y debugger). El porqué de los dos caminos está en sus comentarios. |
+| Conectar un dispositivo | [Conectar un dispositivo I/O propio](#1-conectar-un-dispositivo-io-propio) y `connectDeviceToWritePort` en `src/core/Bus.ts`. |
+| Añadir una instrucción | [Añadir un opcode nuevo](#4-añadir-un-opcode-nuevo) y la tabla de [Cobertura de opcodes](#cobertura-de-opcodes) para saber en qué familia cae. |
+| Validar un cambio | [Validación con CPUDIAG](#validación-con-cpudiag), [Suite de conformidad](#suite-de-conformidad) y [Tests](#tests). |
+
+### Tres bugs que enseñan
+
+1. **AC en la resta no es borrow.** Es tentador implementar `SUB` como `A - B` y activar AC cuando hay préstamo. El 8080 no tiene restador: suma `A + ~B + 1`, y AC es el carry-out del bit 3 de esa suma, con el nibble bajo del sustraendo invertido. CY sí es el borrow real. Ver `applySubFlags`.
+2. **`ANA` calcula AC distinto que las demás lógicas.** `ORA` y `XRA` ponen AC a 0, pero `ANA`/`ANI` lo ponen al OR del bit 3 de ambos operandos. No se deduce de la tabla de instrucciones: está en el manual y lo comprueba CPUTEST. Ver `applyAndFlags`.
+3. **`DAA` depende de AC.** No convierte a BCD: corrige un resultado binario usando AC y CY de la operación anterior. La corrección se calcula con los nibbles originales antes de aplicarla, porque recalcularla sobre el valor ya corregido da otro número. Ver `decimalAdjust`.
+
+Los tres tienen test de regresión en `test/alu-instructions.test.ts`. Y la moraleja es la de siempre: pasar los tests unitarios no demuestra que un CPU sea correcto; pasarlo contra la referencia, con los mismos ROMs y el mismo número de instrucciones, sí.
 
 ---
 
