@@ -102,14 +102,15 @@ Hello, 8080!
 
 Los nombres válidos son exactamente `hello`, `factorial`, `fibonacci`, `multiply` y `string-print`; un nombre desconocido imprime el uso y termina con código 1.
 
-`--trace` solo está soportado por `example` y `cpudiag`, y envía la traza de instrucciones a **stderr**:
+`--trace` está soportado por `example`, `cpudiag` y `repl`, y envía la traza de instrucciones a **stderr**:
 
 ```bash
 pnpm run example hello --trace 2> trace.log
 pnpm run cpudiag --trace 2> trace.log
+pnpm run repl roms/examples/hello.com --trace 2> trace.log
 ```
 
-El REPL **no** soporta `--trace`, pese al texto genérico del menú de `src/index.ts`; su traza se obtiene con el comando `step` dentro de la sesión.
+Dentro del REPL, `trace on` y `trace off` encienden y apagan la traza sin reiniciar la sesión.
 
 ### Correr la suite de tests
 
@@ -138,7 +139,7 @@ pnpm run cpudiag roms/TST8080.COM
 | `pnpm run dev`                         | Ejecuta `src/index.ts` con `nodemon`; solo imprime el menú de scripts disponibles.                                                      |
 | `pnpm run cpudiag [rom.COM] [--trace]` | Corre un ROM de diagnóstico (por defecto `roms/CPUDIAG.COM`); `--trace` escribe la traza en stderr.                                    |
 | `pnpm run example [nombre] [--trace]`  | Lista los ejemplos o ejecuta uno válido (`hello`, `factorial`, `fibonacci`, `multiply`, `string-print`); `--trace` va a stderr.        |
-| `pnpm run repl [rom.COM]`              | Abre el REPL interactivo; la ROM opcional se carga en `0x0100`. No soporta `--trace`.                                                  |
+| `pnpm run repl [rom.COM] [--trace]`    | Abre el REPL interactivo; la ROM opcional se carga en `0x0100`; `--trace` escribe la traza en stderr y `trace on|off` la alterna.        |
 | `pnpm run web`                         | Inicia el debugger web en `http://localhost:3000`.                                                                                     |
 | `pnpm run typecheck`                   | Verifica tipos con `tsc --noEmit`.                                                                                                     |
 | `pnpm run lint`                        | Ejecuta ESLint.                                                                                                                        |
@@ -221,7 +222,7 @@ graph TD
 | `CpuDiagComputer.ts`     | Harness de diagnóstico: `OUT 0` en `0x0000`, trampolín BDOS (`OUT 1 ; RET`) en `0x0005`; `runDiagnostic` carga la ROM en `0x0100` con `SP=0xF000`. |
 | `DiagnosticDevice.ts`    | E/S del harness de tests: `OUT 0` = stop, `OUT 1` = BDOS (funciones 2 y 9), `IN` = 0x00.                                          |
 | `cpudiag.ts`             | CLI `pnpm run cpudiag`: ROM opcional; sin argumento usa `roms/CPUDIAG.COM`; `--trace` escribe en stderr.                       |
-| `repl.ts`                | REPL `pnpm run repl`: ROM opcional cargada en `0x0100`; comandos `step`, `run`, breakpoints, `regs`, `mem`, `disasm`.           |
+| `repl.ts`                | REPL `pnpm run repl`: ROM opcional cargada en `0x0100`; comandos `step`, `run`, breakpoints, `regs`, `mem`, `disasm`, `trace on|off`. |
 
 Los únicos nombres válidos para `pnpm run example` son `hello`, `factorial`, `fibonacci`, `multiply` y `string-print`.
 
