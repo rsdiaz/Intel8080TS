@@ -176,3 +176,76 @@ test('SUB nibble borrow and adder AC differ for 0x11 - 0x01', () => {
   // Adder: 0x1 + 0xE + 1 = 0x10 > 0xF, con carry-out del bit 3.
   assert.equal(isFlagSet(cpu, Flag.A), true)
 })
+
+test('ANA sets AC from bit 3 of either operand (not always)', () => {
+  const cpu = new Intel8080()
+  const bus = new Bus()
+  cpu.connectBus(bus)
+  bus.connectCPU(cpu)
+
+  cpu.registers.A = 0x00
+  cpu.registers.B = 0x00
+
+  runSingleInstruction(cpu, bus, 0xa0)
+
+  assert.equal(cpu.registers.A, 0x00)
+  assert.equal(isFlagSet(cpu, Flag.Z), true)
+  assert.equal(isFlagSet(cpu, Flag.A), false)
+
+  cpu.registers.A = 0x08
+  cpu.registers.B = 0x00
+  cpu.registers.programCounter = 0x2000
+  cpu.executeNextInstruction()
+
+  // (0x08 | 0x00) tiene el bit 3 a 1 → AC.
+  assert.equal(cpu.registers.A, 0x00)
+  assert.equal(isFlagSet(cpu, Flag.A), true)
+})
+
+test('ANI computes AC from accumulator OR immediate', () => {
+  const cpu = new Intel8080()
+  const bus = new Bus()
+  cpu.connectBus(bus)
+  bus.connectCPU(cpu)
+
+  cpu.registers.A = 0x10
+  runSingleInstruction(cpu, bus, 0xe6, 0x10)
+
+  assert.equal(cpu.registers.A, 0x10)
+  // (0x10 | 0x10) = 0x10: bit 3 a 0 → AC limpio.
+  assert.equal(isFlagSet(cpu, Flag.A), false)
+})
+
+test('DAA carries the low nibble into AC and the high nibble into CY', () => {
+  const cpu = new Intel8080()
+  const bus = new Bus()
+  cpu.connectBus(bus)
+  bus.connectCPU(cpu)
+
+  cpu.registers.A = 0x9a
+  cpu.flags = 0x02
+
+  runSingleInstruction(cpu, bus, 0x27)
+
+  // 0x9A: +0x06 por el nibble bajo y +0x60 porque el valor > 0x99.
+  assert.equal(cpu.registers.A, 0x00)
+  assert.equal(isFlagSet(cpu, Flag.C), true)
+  assert.equal(isFlagSet(cpu, Flag.A), true)
+  assert.equal(isFlagSet(cpu, Flag.Z), true)
+})
+
+test('DAA with AC does not set AC again if the low add does not carry', () => {
+  const cpu = new Intel8080()
+  const bus = new Bus()
+  cpu.connectBus(bus)
+  bus.connectCPU(cpu)
+
+  cpu.registers.A = 0x15
+  cpu.flags = 0x02 | (1 << Flag.A)
+
+  runSingleInstruction(cpu, bus, 0x27)
+
+  assert.equal(cpu.registers.A, 0x1b)
+  assert.equal(isFlagSet(cpu, Flag.A), false)
+  assert.equal(isFlagSet(cpu, Flag.C), false)
+})

@@ -54,7 +54,7 @@ export class Computer {
 
   public executeProgram() {
     while (!this.cpu.halted) {
-      this.cpu.executeNextInstruction()
+      this.cpu.executeInstruction()
     }
   }
 
