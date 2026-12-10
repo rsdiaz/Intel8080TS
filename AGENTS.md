@@ -10,7 +10,7 @@
 
 - Dev run (menú): `pnpm run dev` (runs `nodemon --exec ts-node src/index.ts`). Solo imprime el menú de scripts; no ejecuta ejemplos ni produce salida `A`/`B`.
 - Ejemplos: `pnpm run example` lista `hello`, `factorial`, `fibonacci`, `multiply` y `string-print`; `pnpm run example <nombre> [--trace]` ejecuta uno válido (`--trace` escribe la traza a stderr).
-- REPL: `pnpm run repl [rom.COM]` abre el debugger interactivo; la ROM opcional se carga en `0x0100`. No soporta `--trace`.
+- REPL: `pnpm run repl [rom.COM] [--trace]` abre el debugger interactivo; la ROM opcional se carga en `0x0100`; `--trace` escribe la traza a stderr y `trace on|off` la alterna en caliente.
 - One-off run without watcher: `pnpm exec ts-node src/index.ts` (sigue mostrando solo el menú).
 - Typecheck: `pnpm run typecheck` (or `pnpm exec tsc --noEmit`).
 - Lint: `pnpm run lint`.

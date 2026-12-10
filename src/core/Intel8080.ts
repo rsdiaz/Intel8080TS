@@ -93,6 +93,11 @@ export class Intel8080 {
     this.debug = debug
   }
 
+  /** Activa o desactiva la traza por stderr sin reconstruir la CPU (REPL y debugger web). */
+  public setTracing(enabled: boolean) {
+    this.debug = enabled
+  }
+
   /**
    * Logs a message to the console if debug mode is enabled.
    */

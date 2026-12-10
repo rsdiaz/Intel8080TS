@@ -13,15 +13,19 @@ import { Intel8080, Flag } from './core/Intel8080'
  * transferencia de conocimiento a otras herramientas.
  *
  * Uso:
- *   pnpm run repl [ruta/al/programa.COM]
+ *   pnpm run repl [ruta/al/programa.COM] [--trace]
+ *
+ * --trace escribe la traza de cada instrucción por stderr.
  */
 
-const computer = new CpuDiagComputer(false)
+const args = process.argv.slice(2)
+const trace = args.includes('--trace')
+const initialRom = args.find((arg) => !arg.startsWith('--'))
+
+const computer = new CpuDiagComputer(trace)
 const breakpoints = new Set<number>()
 let loadedPath: string | null = null
-
-const args = process.argv.slice(2)
-const initialRom = args.find((arg) => !arg.startsWith('--'))
+let tracing = trace
 
 const out = (text: string) => process.stdout.write(text + '\n')
 
@@ -71,6 +75,7 @@ Commands:
   regs                     Show registers and flags
   mem <addr> [count]       Hex dump (default count = 64 bytes)
   disasm <addr> [count]    Show byte-level layout (default count = 10 instructions)
+  trace [on|off]           Show or toggle instruction tracing (stderr)
   load <path>              Load a .COM file at 0x0100
   reset                    Reset CPU registers (memory untouched)
   help, h, ?               Show this help
@@ -241,6 +246,21 @@ const cmdDisasm = (
   }
 }
 
+const cmdTrace = (rawState?: string) => {
+  if (rawState === undefined) {
+    out(`Tracing is ${tracing ? 'on' : 'off'}.`)
+    return
+  }
+  const state = rawState.toLowerCase()
+  if (state !== 'on' && state !== 'off') {
+    out('Usage: trace [on|off]')
+    return
+  }
+  tracing = state === 'on'
+  computer.cpu.setTracing(tracing)
+  out(`Tracing is ${tracing ? 'on' : 'off'}.`)
+}
+
 const cmdReset = () => {
   const pc = loadedPath ? 0x0100 : 0x0000
   const sp = loadedPath ? 0xf000 : 0xffff
@@ -260,6 +280,9 @@ const rl = readline.createInterface({
 
 out('\nIntel8080TS REPL — type `help` for available commands.\n')
 cmdHelp()
+if (trace) {
+  out('Trace mode enabled (stderr).')
+}
 rl.prompt()
 
 rl.on('line', (line) => {
@@ -300,6 +323,9 @@ rl.on('line', (line) => {
     case 'disasm':
     case 'd':
       cmdDisasm(arg1, arg2)
+      break
+    case 'trace':
+      cmdTrace(arg1)
       break
     case 'load':
     case 'l':
