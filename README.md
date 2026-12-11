@@ -167,6 +167,20 @@ Características:
 - Carga rápida de ROMs de diagnóstico y ejemplos desde un dropdown.
 - Atajos de teclado: `S` (step), `R` (run), `Esc` (stop), `Backspace` (reset).
 
+### CPU visual: la lección de cinco minutos
+
+La vista **CPU visual** explica, fase a fase, cómo una instrucción mueve datos. No reimplementa la CPU en el navegador: reproduce los accesos que el servidor ya capturó con `POST /api/step?visual=1`.
+
+1. Arranca `pnpm run web` y abre `http://localhost:3000`.
+2. Pulsa **CPU visual** en la barra superior y luego **Cargar lección**.
+3. En `0x0107` hay un `CALL 0x0111`. Antes de ejecutarlo, predice qué dirección se guarda en la pila.
+4. Avanza las fases: búsqueda de los 3 bytes, escritura del byte alto en `0xEFFF`, escritura del bajo en `0xEFFE` y salto a `0x0111`.
+5. Sigue con **Siguiente instrucción** hasta el `RET` de `0x011A`. Al ejecutarlo, `SP` vuelve a `0xF000` y los bytes `0A 01` siguen en `0xEFFE`/`0xEFFF`: la pila no se borra, solo se mueve el puntero.
+
+Controles: **Siguiente instrucción**, **Siguiente fase**, **Reproducir/Pausar** con velocidad ×1/×2/×4 y **Reiniciar lección**. Con `prefers-reduced-motion` no hay animaciones, pero todos los datos y textos siguen visibles.
+
+El servidor comparte una única sesión de CPU: usa una pestaña a la vez mientras trabajas con el debugger o con la lección.
+
 Los ejemplos se compilan a binarios `.com` con:
 
 ```bash
