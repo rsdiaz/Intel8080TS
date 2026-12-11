@@ -1,0 +1,966 @@
+/*
+ * CPU visual — the retro instrument view.
+ *
+ * The debugger keeps its own stylesheet; everything here is scoped to
+ * #visual-view or to the small view switch that lives in the shared
+ * header. Colours carry meaning: amber is the normal state, cyan is
+ * "this just changed" and red is the stack pointer. Decorative dim
+ * tones are never used for numbers the lesson depends on.
+ */
+
+/* ── View switch (shared header) ── */
+header {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  background: #161b22;
+}
+
+.view-tab {
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #8b949e;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 11px;
+  cursor: pointer;
+}
+
+.view-tab:hover {
+  color: #e6edf3;
+}
+
+.view-tab.is-active {
+  background: #21262d;
+  color: #e6edf3;
+  box-shadow: inset 0 0 0 1px #30363d;
+}
+
+body.visual-mode #toolbar {
+  display: none;
+}
+
+/* The debugger's own `main { display: flex }` beats the UA [hidden]
+   rule, so make the attribute authoritative while the visual view is up. */
+main[hidden] {
+  display: none;
+}
+
+body.visual-mode header > h1 {
+  display: none;
+}
+
+/* ── Page shell ── */
+#visual-view {
+  display: flex;
+  flex-direction: column;
+  --cv-bg: #07080a;
+  --cv-panel: hsl(30 18% 9% / 0.94);
+  --cv-ink: #ffb347;
+  --cv-ink-dim: #c58a37;
+  --cv-ink-faint: #8a5a22;
+  --cv-hot: #7df9ff;
+  --cv-ok: #3dff9e;
+  --cv-warn: #ff6b5e;
+  --cv-line: hsl(32 60% 46% / 0.24);
+  --cv-mono:
+    ui-monospace, 'SF Mono', 'JetBrains Mono', 'IBM Plex Mono', Consolas,
+    'Courier New', monospace;
+  --cv-radius: 3px;
+
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background:
+    radial-gradient(120% 90% at 50% -20%, hsl(28 55% 14%) 0%, transparent 55%),
+    radial-gradient(90% 70% at 50% 120%, hsl(190 40% 10%) 0%, transparent 60%),
+    var(--cv-bg);
+  color: var(--cv-ink);
+  font: 13px/1.55 var(--cv-mono);
+  letter-spacing: 0.02em;
+  padding: 14px;
+}
+
+#visual-view[hidden] {
+  display: none;
+}
+
+#visual-view:focus-visible {
+  outline: 2px solid var(--cv-hot);
+  outline-offset: -2px;
+}
+
+#visual-view *,
+#visual-view *::before,
+#visual-view *::after {
+  box-sizing: border-box;
+}
+
+.cv-shell {
+  width: 100%;
+  max-width: 1560px;
+  margin: 0 auto;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Bezel and screen ── */
+.cv-screen {
+  position: relative;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  padding: 20px 20px 16px;
+  background: linear-gradient(
+    180deg,
+    hsl(34 14% 15%),
+    hsl(34 12% 8%) 40%,
+    hsl(34 10% 11%)
+  );
+  box-shadow:
+    inset 0 1px 0 hsl(34 30% 30% / 0.5),
+    inset 0 -1px 0 hsl(0 0% 0% / 0.8),
+    0 40px 90px -30px hsl(0 0% 0% / 0.9),
+    0 0 0 1px hsl(34 20% 22% / 0.6);
+}
+
+.cv-screen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: repeating-linear-gradient(
+    to bottom,
+    hsl(0 0% 0% / 0.32) 0 1px,
+    transparent 1px 3px
+  );
+  opacity: 0.42;
+}
+
+.cv-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(
+    110% 80% at 50% 0%,
+    hsl(28 70% 10% / 0.72),
+    transparent 60%
+  );
+  box-shadow: inset 0 0 90px hsl(28 90% 30% / 0.1);
+}
+
+.cv-screen > * {
+  position: relative;
+  z-index: 1;
+}
+
+.cv-screen-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  flex: 1 0 auto;
+  min-height: 0;
+}
+
+/* ── Header ── */
+.cv-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--cv-line);
+}
+
+.cv-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cv-title h1 {
+  margin: 0;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--cv-ink);
+  text-shadow:
+    0 0 14px hsl(32 100% 55% / 0.55),
+    0 0 34px hsl(24 100% 50% / 0.25);
+}
+
+.cv-title h1 span {
+  color: var(--cv-ink-faint);
+  letter-spacing: 0.12em;
+}
+
+.cv-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cv-ok);
+  box-shadow: 0 0 10px var(--cv-ok);
+  animation: cv-breathe 3.2s ease-in-out infinite;
+  flex: 0 0 auto;
+}
+
+.cv-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: 11px;
+  color: var(--cv-ink-dim);
+  min-width: 0;
+}
+
+.cv-meta b {
+  color: var(--cv-hot);
+  font-weight: 600;
+  text-shadow: 0 0 10px hsl(190 100% 60% / 0.5);
+}
+
+.cv-replay {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 7px;
+  border: 1px solid hsl(190 80% 60% / 0.35);
+  border-radius: 2px;
+  color: var(--cv-hot);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.cv-replay[hidden] {
+  display: none;
+}
+
+/* ── Banner ── */
+.cv-banner {
+  padding: 8px 10px;
+  border: 1px solid var(--cv-warn);
+  border-left-width: 3px;
+  background: hsl(4 70% 12% / 0.9);
+  color: #ffd0ca;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.cv-banner[hidden] {
+  display: none;
+}
+
+.cv-banner.is-info {
+  border-color: hsl(32 80% 52% / 0.7);
+  background: hsl(32 40% 11% / 0.9);
+  color: var(--cv-ink);
+}
+
+/* ── Three-column grid ── */
+.cv-grid {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.05fr) minmax(0, 1.5fr)
+    minmax(0, 0.95fr);
+  gap: 13px;
+  /* Panels size to their own content. The code listing has only as many
+     real instructions as the loaded ROM holds, so stretching every panel
+     to the tallest one left 150-200 px of dead space under the code and
+     the stack. Top-alignment keeps the bordered boxes honest: if a panel
+     is short, it is because it has less data, not because of padding. */
+  align-items: start;
+  flex: 0 0 auto;
+  min-height: 0;
+}
+
+.cv-panel {
+  border: 1px solid var(--cv-line);
+  border-radius: var(--cv-radius);
+  background: var(--cv-panel);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+
+.cv-panel > h2 {
+  margin: 0;
+  padding: 7px 10px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--cv-ink-dim);
+  border-bottom: 1px solid var(--cv-line);
+  background: hsl(30 30% 8% / 0.7);
+}
+
+.cv-panel > h2 em {
+  color: var(--cv-hot);
+  font-style: normal;
+}
+
+/* ── Code listing ── */
+.cv-code {
+  padding: 7px 0;
+  overflow: auto;
+  max-height: 520px;
+  min-height: 220px;
+  scrollbar-width: thin;
+  scrollbar-color: hsl(32 40% 30%) transparent;
+}
+
+.cv-line {
+  display: grid;
+  grid-template-columns: 50px 78px minmax(0, 1fr);
+  gap: 7px;
+  padding: 2px 10px;
+  color: var(--cv-ink-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  line-height: 1.5;
+}
+
+.cv-line .cv-addr {
+  color: var(--cv-ink-dim);
+}
+
+.cv-line .cv-bytes {
+  color: var(--cv-ink-dim);
+  letter-spacing: 0.08em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cv-line .cv-mnem {
+  color: var(--cv-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cv-line .cv-mnem u {
+  text-decoration: none;
+  color: var(--cv-hot);
+}
+
+.cv-line.is-current {
+  background: linear-gradient(90deg, hsl(30 90% 45% / 0.2), transparent 85%);
+  box-shadow: inset 2px 0 0 var(--cv-ink);
+  color: var(--cv-ink);
+}
+
+.cv-line.is-current .cv-addr,
+.cv-line.is-current .cv-mnem {
+  color: var(--cv-ink);
+}
+
+.cv-line.is-current .cv-mnem {
+  text-shadow: 0 0 12px hsl(32 100% 60% / 0.6);
+}
+
+.cv-line.is-past {
+  opacity: 0.55;
+}
+
+.cv-caret {
+  display: inline-block;
+  width: 0.55em;
+  height: 1.02em;
+  vertical-align: -0.16em;
+  margin-left: 3px;
+  background: var(--cv-ink);
+  animation: cv-blink 1.05s steps(1) infinite;
+  box-shadow: 0 0 12px hsl(32 100% 60% / 0.7);
+}
+
+/* ── Diagram ── */
+.cv-diagram {
+  flex: 1;
+  display: block;
+  padding: 6px;
+  min-height: 0;
+}
+
+#cv-svg {
+  display: block;
+  width: 100%;
+  /* Let the viewBox drive the height so the diagram grows with the column
+     instead of stopping at a 430 px cap. preserveAspectRatio keeps it from
+     deforming at any width. */
+  height: auto;
+  overflow: visible;
+}
+
+.cv-wire {
+  fill: none;
+  stroke: hsl(32 70% 50% / 0.3);
+  stroke-width: 1.4;
+}
+
+.cv-wire.is-hot {
+  stroke: var(--cv-hot);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 6px hsl(190 100% 65% / 0.9));
+  stroke-dasharray: 6 10;
+  animation: cv-dash 1.1s linear infinite;
+}
+
+.cv-box {
+  fill: hsl(30 22% 12%);
+  stroke: hsl(32 60% 48% / 0.45);
+  stroke-width: 1.2;
+  rx: 2;
+}
+
+.cv-box.is-hot {
+  stroke: var(--cv-hot);
+  fill: hsl(190 60% 12%);
+  filter: drop-shadow(0 0 10px hsl(190 100% 60% / 0.45));
+}
+
+.cv-box.is-sp {
+  stroke: var(--cv-warn);
+  fill: hsl(4 50% 12%);
+}
+
+.cv-label {
+  fill: var(--cv-ink-dim);
+  font: 600 8px var(--cv-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.cv-value {
+  fill: var(--cv-ink);
+  font: 600 12px var(--cv-mono);
+  letter-spacing: 0.05em;
+}
+
+.cv-value.is-hot {
+  fill: var(--cv-hot);
+}
+
+.cv-value.is-sp {
+  fill: var(--cv-warn);
+}
+
+.cv-tiny {
+  fill: var(--cv-ink-dim);
+  font: 7.5px var(--cv-mono);
+  letter-spacing: 0.08em;
+}
+
+.cv-tiny.is-hot {
+  fill: var(--cv-hot);
+}
+
+.cv-tiny.is-sp {
+  fill: var(--cv-warn);
+}
+
+/* ── Stack panel ── */
+.cv-stack {
+  padding: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow: auto;
+  min-height: 0;
+}
+
+.cv-cell {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) 66px;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 7px;
+  border: 1px solid hsl(32 50% 45% / 0.16);
+  border-radius: 2px;
+  background: hsl(30 20% 10%);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.cv-cell .cv-cell-addr {
+  color: var(--cv-ink-dim);
+}
+
+.cv-cell .cv-cell-byte {
+  color: var(--cv-ink);
+  letter-spacing: 0.16em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cv-cell .cv-cell-tag {
+  color: var(--cv-ink-dim);
+  font-size: 9.5px;
+  text-align: right;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.cv-cell.is-fresh {
+  border-color: var(--cv-hot);
+  background: hsl(190 55% 12%);
+  box-shadow:
+    0 0 18px -4px hsl(190 100% 60% / 0.45),
+    inset 0 0 12px hsl(190 100% 60% / 0.12);
+}
+
+.cv-cell.is-fresh .cv-cell-byte,
+.cv-cell.is-fresh .cv-cell-tag {
+  color: var(--cv-hot);
+  text-shadow: 0 0 10px hsl(190 100% 65% / 0.7);
+}
+
+.cv-cell.is-sp {
+  box-shadow: inset 2px 0 0 var(--cv-warn);
+}
+
+.cv-cell.is-sp .cv-cell-addr {
+  color: var(--cv-warn);
+}
+
+.cv-sp {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 9px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--cv-warn);
+  background: linear-gradient(90deg, hsl(4 80% 50% / 0.1), transparent);
+  font-size: 11px;
+  flex-wrap: wrap;
+}
+
+.cv-sp b {
+  color: var(--cv-warn);
+}
+
+.cv-sp .cv-sp-before {
+  /* "antes 0xF000" is data, not decoration: keep it above 4.5:1. */
+  color: var(--cv-ink-dim);
+}
+
+.cv-note {
+  margin-top: auto;
+  padding: 8px 9px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--cv-ink-dim);
+  border-top: 1px dashed hsl(32 50% 45% / 0.22);
+}
+
+.cv-note b {
+  color: var(--cv-ink);
+}
+
+/* ── Lesson ── */
+.cv-lesson {
+  border: 1px solid hsl(190 60% 55% / 0.28);
+  border-radius: var(--cv-radius);
+  background: hsl(190 30% 8% / 0.55);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cv-lesson[hidden] {
+  display: none;
+}
+
+.cv-lesson-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cv-lesson-head h2 {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cv-hot);
+}
+
+.cv-lesson-status {
+  font-size: 10px;
+  color: var(--cv-ink-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.cv-question {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--cv-ink-dim);
+}
+
+.cv-question[hidden] {
+  display: none;
+}
+
+.cv-question p {
+  margin: 0;
+}
+
+.cv-question strong {
+  color: var(--cv-ink);
+}
+
+.cv-question b {
+  color: var(--cv-hot);
+  font-weight: 600;
+}
+
+.cv-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.cv-choices button {
+  min-height: 34px;
+  padding: 6px 14px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.cv-choices button.is-chosen {
+  border-color: var(--cv-hot);
+  color: var(--cv-hot);
+  box-shadow: inset 0 0 0 1px hsl(190 80% 60% / 0.3);
+}
+
+.cv-choices button.is-correct {
+  border-color: var(--cv-ok);
+  color: var(--cv-ok);
+}
+
+.cv-choices button.is-wrong {
+  border-color: var(--cv-warn);
+  color: var(--cv-warn);
+}
+
+.cv-feedback {
+  margin: 0;
+  padding: 7px 9px;
+  border-left: 2px solid var(--cv-hot);
+  background: hsl(190 50% 10% / 0.75);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--cv-ink);
+}
+
+.cv-feedback.is-wrong {
+  border-left-color: var(--cv-warn);
+  background: hsl(4 50% 11% / 0.75);
+}
+
+.cv-feedback[hidden] {
+  display: none;
+}
+
+.cv-conclusion {
+  margin: 0;
+  padding: 9px 10px;
+  border: 1px solid hsl(190 80% 60% / 0.45);
+  background: hsl(190 55% 10% / 0.8);
+  color: var(--cv-ink);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.cv-conclusion[hidden] {
+  display: none;
+}
+
+.cv-conclusion b {
+  color: var(--cv-hot);
+}
+
+/* ── Deck: narration + controls ── */
+.cv-deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  border-top: 1px solid var(--cv-line);
+  padding-top: 12px;
+}
+
+.cv-say {
+  font-size: 12px;
+  color: var(--cv-ink-dim);
+  min-width: 0;
+  line-height: 1.55;
+}
+
+.cv-say strong {
+  color: var(--cv-ink);
+  display: block;
+  margin-bottom: 2px;
+}
+
+.cv-say .cv-q {
+  color: var(--cv-hot);
+}
+
+.cv-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.cv-phase-indicator {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cv-ink-dim);
+  white-space: nowrap;
+}
+
+.cv-dots {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.cv-dot {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: hsl(32 40% 30%);
+}
+
+.cv-dot.is-on {
+  background: var(--cv-hot);
+  box-shadow: 0 0 8px hsl(190 100% 60% / 0.8);
+}
+
+#visual-view button {
+  font: 600 10.5px var(--cv-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cv-ink);
+  background: hsl(30 30% 11%);
+  border: 1px solid hsl(32 60% 48% / 0.4);
+  border-radius: 2px;
+  padding: 7px 10px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    box-shadow 0.15s,
+    transform 0.08s;
+}
+
+#visual-view button:hover:not(:disabled) {
+  background: hsl(30 55% 16%);
+  box-shadow: 0 0 16px -4px hsl(32 100% 55% / 0.6);
+}
+
+#visual-view button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+#visual-view button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+#visual-view button.cv-primary {
+  color: hsl(24 40% 6%);
+  background: linear-gradient(180deg, #ffc266, #e8952f);
+  border-color: #ffd08a;
+  text-shadow: none;
+}
+
+#visual-view button.cv-primary:hover:not(:disabled) {
+  box-shadow: 0 0 24px -4px hsl(32 100% 60% / 0.8);
+}
+
+#visual-view button.cv-secondary {
+  color: var(--cv-hot);
+  border-color: hsl(190 70% 55% / 0.4);
+}
+
+.cv-speed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cv-ink-dim);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+#visual-view select {
+  font: 600 11px var(--cv-mono);
+  color: var(--cv-ink);
+  background: hsl(30 30% 11%);
+  border: 1px solid hsl(32 60% 48% / 0.4);
+  border-radius: 2px;
+  padding: 5px 6px;
+}
+
+#visual-view :focus-visible {
+  outline: 2px solid var(--cv-hot);
+  outline-offset: 2px;
+}
+
+/* ── Responsive: the diagram rules, the rest stacks ── */
+/* At laptop widths the controls no longer fit beside the narration;
+   stack the deck before squeezing the explanation into a narrow column. */
+@media (max-width: 1320px) {
+  .cv-deck {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .cv-controls {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 1020px) {
+  #visual-view {
+    padding: 8px;
+  }
+
+  .cv-screen {
+    padding: 12px 12px 10px;
+    border-radius: 10px;
+  }
+
+  .cv-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cv-code {
+    max-height: 300px;
+    min-height: 180px;
+  }
+
+  .cv-diagram {
+    min-height: 300px;
+  }
+
+  .cv-deck {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .cv-controls {
+    justify-content: flex-start;
+  }
+
+  .cv-title h1 {
+    font-size: 13px;
+    letter-spacing: 0.16em;
+  }
+}
+
+@media (max-width: 700px) {
+  .cv-head {
+    align-items: flex-start;
+  }
+
+  .cv-meta {
+    gap: 6px 10px;
+  }
+
+  .cv-line {
+    grid-template-columns: 44px 70px minmax(0, 1fr);
+    gap: 6px;
+    padding: 2px 8px;
+    font-size: 12px;
+  }
+
+  .cv-cell {
+    grid-template-columns: 54px minmax(0, 1fr) 58px;
+  }
+
+  .cv-screen-inner {
+    gap: 10px;
+  }
+}
+
+/* Touch targets: the controls are the lesson's only input. */
+@media (pointer: coarse), (max-width: 1020px) {
+  #visual-view button,
+  #visual-view select {
+    min-height: 44px;
+  }
+
+  .cv-choices button {
+    min-height: 44px;
+  }
+}
+
+/* ── Motion is optional; information is not. ── */
+@media (prefers-reduced-motion: reduce) {
+  #visual-view *,
+  #visual-view *::before,
+  #visual-view *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .cv-wire.is-hot {
+    stroke-dasharray: none;
+  }
+
+  .cv-caret {
+    opacity: 1;
+  }
+}
+
+@keyframes cv-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes cv-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes cv-dash {
+  to {
+    stroke-dashoffset: -32;
+  }
+}

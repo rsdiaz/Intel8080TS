@@ -5,13 +5,40 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Intel8080TS Debugger</title>
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/cpu-visual.css" />
   </head>
   <body>
     <header>
       <h1>Intel8080TS Debugger</h1>
-      <a href="https://github.com/rsdiaz/Intel8080TS" target="_blank" rel="noopener" class="github-link" title="View on GitHub">
+      <nav class="view-switch" aria-label="Vista del depurador">
+        <button
+          id="view-debugger"
+          class="view-tab is-active"
+          type="button"
+          aria-pressed="true"
+        >
+          Debugger
+        </button>
+        <button
+          id="view-visual"
+          class="view-tab"
+          type="button"
+          aria-pressed="false"
+        >
+          CPU visual
+        </button>
+      </nav>
+      <a
+        href="https://github.com/rsdiaz/Intel8080TS"
+        target="_blank"
+        rel="noopener"
+        class="github-link"
+        title="View on GitHub"
+      >
         <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor">
-          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
+          <path
+            d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
+          />
         </svg>
       </a>
     </header>
@@ -86,6 +113,367 @@
       </section>
     </main>
 
+    <section
+      id="visual-view"
+      hidden
+      tabindex="-1"
+      lang="es"
+      aria-label="CPU visual"
+    >
+      <div class="cv-shell">
+        <div class="cv-screen">
+          <div class="cv-screen-inner">
+            <header class="cv-head">
+              <div class="cv-title">
+                <span class="cv-led" aria-hidden="true"></span>
+                <h1>INTEL 8080 <span>// CPU VISUAL</span></h1>
+              </div>
+              <div class="cv-meta">
+                <span>ROM <b id="cv-rom">sesión actual</b></span>
+                <span>FASE <b id="cv-phase-count">—</b></span>
+                <span>TICKS <b id="cv-ticks">—</b></span>
+                <span class="cv-replay" id="cv-replay" hidden
+                  >reproducción del último paso</span
+                >
+              </div>
+            </header>
+
+            <div class="cv-banner" id="cv-banner" role="alert" hidden></div>
+
+            <div class="cv-grid">
+              <section class="cv-panel" aria-labelledby="cv-code-title">
+                <h2 id="cv-code-title">
+                  Código <em id="cv-code-addr">· —</em>
+                </h2>
+                <div
+                  class="cv-code"
+                  id="cv-code"
+                  role="list"
+                  tabindex="0"
+                  aria-label="Desensamblado alrededor del PC"
+                ></div>
+              </section>
+
+              <section class="cv-panel" aria-labelledby="cv-diagram-title">
+                <h2 id="cv-diagram-title">Flujo de datos</h2>
+                <div class="cv-diagram">
+                  <svg
+                    id="cv-svg"
+                    viewBox="0 0 460 360"
+                    role="img"
+                    aria-labelledby="cv-svg-title cv-svg-desc"
+                  >
+                    <title id="cv-svg-title">Flujo de datos de la CPU</title>
+                    <desc id="cv-svg-desc">
+                      Diagrama de la CPU: PC, SP, registros, bus, RAM y pila.
+                    </desc>
+
+                    <rect
+                      class="cv-box"
+                      id="cv-box-pc"
+                      x="8"
+                      y="18"
+                      width="104"
+                      height="48"
+                    />
+                    <text class="cv-label" x="16" y="33">PC</text>
+                    <text class="cv-value" id="cv-pc-value" x="16" y="55">
+                      0000
+                    </text>
+
+                    <rect
+                      class="cv-box"
+                      id="cv-box-sp"
+                      x="8"
+                      y="82"
+                      width="104"
+                      height="48"
+                    />
+                    <text class="cv-label" x="16" y="97">SP</text>
+                    <text class="cv-value" id="cv-sp-value-svg" x="16" y="119">
+                      0000
+                    </text>
+
+                    <rect
+                      class="cv-box"
+                      id="cv-box-a"
+                      x="8"
+                      y="152"
+                      width="48"
+                      height="34"
+                    />
+                    <text class="cv-label" x="14" y="165">A</text>
+                    <text class="cv-value" id="cv-a-value" x="14" y="182">
+                      00
+                    </text>
+
+                    <rect
+                      class="cv-box"
+                      id="cv-box-b"
+                      x="64"
+                      y="152"
+                      width="48"
+                      height="34"
+                    />
+                    <text class="cv-label" x="70" y="165">B</text>
+                    <text class="cv-value" id="cv-b-value" x="70" y="182">
+                      00
+                    </text>
+
+                    <rect
+                      class="cv-box"
+                      id="cv-box-c"
+                      x="8"
+                      y="194"
+                      width="48"
+                      height="34"
+                    />
+                    <text class="cv-label" x="14" y="207">C</text>
+                    <text class="cv-value" id="cv-c-value" x="14" y="224">
+                      00
+                    </text>
+
+                    <rect
+                      class="cv-box"
+                      id="cv-box-d"
+                      x="64"
+                      y="194"
+                      width="48"
+                      height="34"
+                    />
+                    <text class="cv-label" x="70" y="207">D</text>
+                    <text class="cv-value" id="cv-d-value" x="70" y="224">
+                      00
+                    </text>
+
+                    <rect
+                      class="cv-box"
+                      id="cv-box-e"
+                      x="8"
+                      y="236"
+                      width="48"
+                      height="34"
+                    />
+                    <text class="cv-label" x="14" y="249">E</text>
+                    <text class="cv-value" id="cv-e-value" x="14" y="266">
+                      00
+                    </text>
+
+                    <rect
+                      class="cv-box"
+                      id="cv-box-h"
+                      x="64"
+                      y="236"
+                      width="48"
+                      height="34"
+                    />
+                    <text class="cv-label" x="70" y="249">H</text>
+                    <text class="cv-value" id="cv-h-value" x="70" y="266">
+                      00
+                    </text>
+
+                    <rect
+                      class="cv-box"
+                      id="cv-box-l"
+                      x="8"
+                      y="278"
+                      width="104"
+                      height="34"
+                    />
+                    <text class="cv-label" x="14" y="291">L</text>
+                    <text class="cv-value" id="cv-l-value" x="14" y="308">
+                      00
+                    </text>
+
+                    <rect
+                      class="cv-box"
+                      id="cv-box-ctrl"
+                      x="136"
+                      y="18"
+                      width="92"
+                      height="48"
+                    />
+                    <text class="cv-label" x="144" y="33">CTRL</text>
+                    <text class="cv-value" id="cv-ctrl-value" x="144" y="55">
+                      —
+                    </text>
+
+                    <rect
+                      class="cv-box"
+                      id="cv-box-bus"
+                      x="136"
+                      y="82"
+                      width="92"
+                      height="48"
+                    />
+                    <text class="cv-label" x="144" y="97">BUS</text>
+                    <text class="cv-value" id="cv-bus-value" x="144" y="119">
+                      8 bits
+                    </text>
+
+                    <rect
+                      class="cv-box"
+                      id="cv-box-ram"
+                      x="252"
+                      y="18"
+                      width="200"
+                      height="326"
+                    />
+                    <text class="cv-label" x="260" y="33">RAM 64K</text>
+                    <text class="cv-tiny" id="cv-ram-1" x="260" y="64">—</text>
+                    <text class="cv-tiny" id="cv-ram-2" x="260" y="84">—</text>
+                    <text class="cv-tiny" id="cv-ram-3" x="260" y="104">—</text>
+                    <text class="cv-tiny" id="cv-ram-4" x="260" y="124">—</text>
+
+                    <rect
+                      class="cv-box"
+                      id="cv-box-stack"
+                      x="260"
+                      y="232"
+                      width="184"
+                      height="88"
+                    />
+                    <text class="cv-label" x="268" y="248">STACK</text>
+                    <text class="cv-tiny" id="cv-stack-line-1" x="268" y="268">
+                      EFFE 00
+                    </text>
+                    <text class="cv-tiny" id="cv-stack-line-2" x="268" y="288">
+                      EFFF 00
+                    </text>
+                    <text class="cv-tiny" id="cv-stack-line-3" x="268" y="308">
+                      F000 00
+                    </text>
+
+                    <path
+                      class="cv-wire"
+                      id="cv-wire-pc-ctrl"
+                      d="M112 42 H136"
+                    />
+                    <path
+                      class="cv-wire"
+                      id="cv-wire-ctrl-bus"
+                      d="M182 66 V82"
+                    />
+                    <path
+                      class="cv-wire"
+                      id="cv-wire-bus-ram"
+                      d="M228 106 H252"
+                    />
+                    <path
+                      class="cv-wire"
+                      id="cv-wire-bus-stack"
+                      d="M228 106 H240 V260 H260"
+                    />
+                    <path
+                      class="cv-wire"
+                      id="cv-wire-stack-bus"
+                      d="M260 260 H240 V106 H228"
+                    />
+                    <path
+                      class="cv-wire"
+                      id="cv-wire-ctrl-pc"
+                      d="M136 54 H122 V42 H112"
+                    />
+
+                    <text class="cv-tiny" x="116" y="14">dir 16</text>
+                    <text class="cv-tiny" x="188" y="78">datos 8</text>
+                    <text class="cv-tiny" x="276" y="222">◂ SP</text>
+                    <text class="cv-tiny" id="cv-flow-label" x="8" y="344">
+                      sin fase activa
+                    </text>
+                  </svg>
+                </div>
+              </section>
+
+              <section class="cv-panel" aria-labelledby="cv-stack-title">
+                <h2 id="cv-stack-title">Pila <em>· cerca de SP</em></h2>
+                <div class="cv-stack" id="cv-stack"></div>
+                <div class="cv-sp">
+                  <span>SP</span><b id="cv-sp-value">—</b>
+                  <span class="cv-sp-before" id="cv-sp-before"></span>
+                </div>
+                <p class="cv-note" id="cv-stack-note">
+                  La pila es una ventana sobre la misma RAM, no otra memoria.
+                  <b>SP</b> marca la última posición escrita.
+                </p>
+              </section>
+            </div>
+
+            <div class="cv-lesson" id="cv-lesson" hidden>
+              <div class="cv-lesson-head">
+                <h2>Lección · ¿Adónde vuelve RET?</h2>
+                <span class="cv-lesson-status" id="cv-lesson-status"
+                  >Sin cargar</span
+                >
+              </div>
+              <div class="cv-question" id="cv-question" hidden>
+                <p>
+                  En <b>0x0107</b> hay un <b>CALL 0x0111</b>. Antes de
+                  ejecutarlo:
+                  <strong
+                    >¿qué dirección crees que se guarda en la pila?</strong
+                  >
+                </p>
+                <div
+                  class="cv-choices"
+                  role="group"
+                  aria-label="Elige la dirección de retorno"
+                >
+                  <button type="button" data-answer="0x0107">0x0107</button>
+                  <button type="button" data-answer="0x010A">0x010A</button>
+                  <button type="button" data-answer="0x0111">0x0111</button>
+                </div>
+                <p class="cv-feedback" id="cv-feedback" hidden></p>
+              </div>
+              <p class="cv-conclusion" id="cv-conclusion" hidden>
+                <b>Conclusión:</b> RET vuelve a <b>0x010A</b>. SP vuelve a
+                <b>0xF000</b>. Los bytes <b>0A 01</b> siguen en <b>0xEFFE</b> y
+                <b>0xEFFF</b>: la pila no se borra, solo se mueve el puntero.
+              </p>
+            </div>
+
+            <div class="cv-deck">
+              <div class="cv-say" id="cv-say" aria-live="polite">
+                <strong id="cv-say-title">Estado actual</strong>
+                <span id="cv-say-text"
+                  >Pulsa Siguiente instrucción para ejecutar y explicar el
+                  paso.</span
+                >
+              </div>
+              <div class="cv-controls">
+                <span class="cv-phase-indicator" id="cv-phase-indicator"
+                  >Fase — de —</span
+                >
+                <div class="cv-dots" id="cv-dots" aria-hidden="true"></div>
+                <button id="cv-next-phase" type="button">Siguiente fase</button>
+                <button id="cv-step" type="button" class="cv-primary">
+                  Siguiente instrucción
+                </button>
+                <button id="cv-play" type="button" aria-pressed="false">
+                  ▷ Reproducir
+                </button>
+                <label class="cv-speed"
+                  >Velocidad
+                  <select id="cv-speed">
+                    <option value="1">×1</option>
+                    <option value="2">×2</option>
+                    <option value="4">×4</option>
+                  </select>
+                </label>
+                <button id="cv-reset-lesson" type="button" disabled>
+                  ↺ Reiniciar lección
+                </button>
+                <button id="cv-load-lesson" type="button" class="cv-secondary">
+                  Cargar lección
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <script src="/app.js"></script>
+    <script src="/cpu-visual.js"></script>
   </body>
 </html>
