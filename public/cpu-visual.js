@@ -584,10 +584,10 @@
       const before = current.before.registers.stackPointer
       const after = current.after.registers.stackPointer
       const base = (Math.min(before, after) - 4) & 0xffff
-      return { base, count: 10 }
+      return { base, count: 12 }
     }
     const sp = lastState?.registers.stackPointer ?? 0
-    return { base: (sp - 4) & 0xffff, count: 10 }
+    return { base: (sp - 4) & 0xffff, count: 12 }
   }
 
   function stackPair() {
