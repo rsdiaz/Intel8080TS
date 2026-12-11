@@ -16,6 +16,7 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "verify": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm test",
     "compile-examples": "ts-node scripts/compile-examples.ts"
   },
   "keywords": [],

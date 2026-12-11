@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.3.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # `pnpm run verify` = typecheck + lint + format:check + tests.
+      # Conformance (src/conformance.ts) no se ejecuta aquí a propósito: los
+      # ROMs de diagnóstico (8080PRE, CPUTEST, 8080EXER…) no se versionan por
+      # procedencia y licencia, así que ese chequeo queda como comando manual
+      # documentado en el README (`pnpm run conformance`).
+      - name: Verify
+        run: pnpm run verify
