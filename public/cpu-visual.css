@@ -63,20 +63,6 @@ body.visual-mode header > h1 {
 #visual-view {
   display: flex;
   flex-direction: column;
-  --cv-bg: #07080a;
-  --cv-panel: hsl(30 18% 9% / 0.94);
-  --cv-ink: #ffb347;
-  --cv-ink-dim: #c58a37;
-  --cv-ink-faint: #8a5a22;
-  --cv-hot: #7df9ff;
-  --cv-ok: #3dff9e;
-  --cv-warn: #ff6b5e;
-  --cv-line: hsl(32 60% 46% / 0.24);
-  --cv-mono:
-    ui-monospace, 'SF Mono', 'JetBrains Mono', 'IBM Plex Mono', Consolas,
-    'Courier New', monospace;
-  --cv-radius: 3px;
-
   flex: 1;
   min-height: 0;
   overflow-y: auto;

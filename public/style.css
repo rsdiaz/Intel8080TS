@@ -1,3 +1,27 @@
+/*
+ * Debugger skin — the same machine as the CPU visual view.
+ *
+ * The debugger keeps its own layout and behaviour; this file only dresses
+ * it. Colours come from the shared `--cv-*` tokens at `:root` so the amber
+ * phosphor, warm glass and mono type match the instrument view.
+ */
+
+:root {
+  --cv-bg: #07080a;
+  --cv-panel: hsl(30 18% 9% / 0.94);
+  --cv-ink: #ffb347;
+  --cv-ink-dim: #c58a37;
+  --cv-ink-faint: #8a5a22;
+  --cv-hot: #7df9ff;
+  --cv-ok: #3dff9e;
+  --cv-warn: #ff6b5e;
+  --cv-line: hsl(32 60% 46% / 0.24);
+  --cv-mono:
+    ui-monospace, 'SF Mono', 'JetBrains Mono', 'IBM Plex Mono', Consolas,
+    'Courier New', monospace;
+  --cv-radius: 3px;
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -6,15 +30,32 @@
 
 body {
   background: #0d1117;
-  color: #c9d1d9;
-  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  color: var(--cv-ink);
+  font-family: var(--cv-mono);
   font-size: 13px;
+  letter-spacing: 0.01em;
   overflow: hidden;
   height: 100vh;
   display: flex;
   flex-direction: column;
 }
 
+/*
+ * The visual view paints its own opaque gradient. Keep the old flat backdrop
+ * under it: changing the layer beneath alters text rasterisation and would
+ * make the instrument view differ by a hair for no visual gain.
+ */
+body:not(.visual-mode) {
+  background:
+    radial-gradient(120% 90% at 50% -20%, hsl(28 55% 14%) 0%, transparent 55%),
+    radial-gradient(90% 70% at 50% 120%, hsl(190 40% 10%) 0%, transparent 60%),
+    var(--cv-bg);
+}
+
+/*
+ * Base row layout. This also reaches `#visual-view`'s nested `.cv-head`,
+ * which relies on the horizontal padding established here; keep it intact.
+ */
 header {
   display: flex;
   align-items: center;
@@ -23,14 +64,24 @@ header {
   border-bottom: 1px solid #30363d;
 }
 
-header h1 {
-  font-size: 16px;
-  font-weight: 400;
-  color: #58a6ff;
+/* Skin only the app chrome, never the instrument view's own header. */
+body > header {
+  background: var(--cv-panel);
+  border-bottom-color: var(--cv-line);
+  flex-shrink: 0;
+}
+
+body > header h1 {
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: var(--cv-ink);
+  text-shadow: 0 0 14px hsl(32 100% 55% / 0.45);
 }
 
 .github-link {
-  color: #8b949e;
+  color: var(--cv-ink-dim);
   display: flex;
   align-items: center;
   text-decoration: none;
@@ -38,82 +89,178 @@ header h1 {
 }
 
 .github-link:hover {
-  color: #e6edf3;
+  color: var(--cv-ink);
 }
 
 #toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 8px 16px;
-  border-bottom: 1px solid #30363d;
-  background: #161b22;
+  border-bottom: 1px solid var(--cv-line);
+  background: hsl(30 18% 7% / 0.72);
   flex-shrink: 0;
 }
 
-#toolbar button {
-  background: #21262d;
-  color: #c9d1d9;
-  border: 1px solid #30363d;
-  padding: 4px 12px;
+#toolbar button,
+#bp-form button,
+.panel-controls button,
+.panel-header button {
+  background: hsl(30 30% 11%);
+  color: var(--cv-ink);
+  border: 1px solid hsl(32 60% 48% / 0.4);
+  border-radius: 2px;
   cursor: pointer;
   font-family: inherit;
-  font-size: 12px;
-  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 6px 10px;
+  transition:
+    background 0.15s,
+    box-shadow 0.15s,
+    color 0.15s;
 }
 
-#toolbar button:hover:not(:disabled) {
-  background: #30363d;
+#toolbar button:hover:not(:disabled),
+#bp-form button:hover:not(:disabled),
+.panel-controls button:hover:not(:disabled),
+.panel-header button:hover:not(:disabled) {
+  background: hsl(30 55% 16%);
+  box-shadow: 0 0 16px -4px hsl(32 100% 55% / 0.6);
 }
 
-#toolbar button:disabled {
-  opacity: 0.4;
+#toolbar button:active:not(:disabled),
+#bp-form button:active:not(:disabled),
+.panel-controls button:active:not(:disabled),
+.panel-header button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+#toolbar button:disabled,
+#bp-form button:disabled,
+.panel-controls button:disabled,
+.panel-header button:disabled {
+  opacity: 0.38;
   cursor: not-allowed;
+}
+
+/* The instruction step is the primary action, like `Siguiente instrucción`. */
+#toolbar #btn-step {
+  color: hsl(24 40% 6%);
+  background: linear-gradient(180deg, #ffc266, #e8952f);
+  border-color: #ffd08a;
+  text-shadow: none;
+}
+
+#toolbar #btn-step:hover:not(:disabled) {
+  box-shadow: 0 0 24px -4px hsl(32 100% 60% / 0.8);
+}
+
+/* `Run` is the second-most-used control: amber outline, not filled. */
+#toolbar #btn-run {
+  color: var(--cv-hot);
+  border-color: hsl(190 70% 55% / 0.4);
 }
 
 .sep {
   width: 1px;
   height: 20px;
-  background: #30363d;
+  background: var(--cv-line);
   margin: 0 4px;
 }
 
 #rom-select {
-  background: #21262d;
-  color: #c9d1d9;
-  border: 1px solid #30363d;
-  padding: 3px 8px;
+  background: hsl(30 30% 8%);
+  color: var(--cv-ink);
+  border: 1px solid hsl(32 60% 48% / 0.4);
+  padding: 5px 8px;
   font-family: inherit;
-  font-size: 12px;
-  border-radius: 4px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  border-radius: 2px;
+  max-width: 100%;
+}
+
+#rom-select option {
+  background: #14100c;
+  color: var(--cv-ink);
 }
 
 #status {
   margin-left: auto;
-  font-size: 12px;
-  color: #8b949e;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cv-ink-dim);
 }
 
 main {
+  position: relative;
   display: flex;
   flex: 1;
+  min-height: 0;
+  margin: 10px 12px 12px;
+  border: 1px solid var(--cv-line);
+  border-radius: 10px;
   overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% -20%, hsl(28 45% 12%) 0%, transparent 60%),
+    linear-gradient(180deg, hsl(34 12% 9%), hsl(34 10% 6%) 55%, hsl(34 9% 8%));
+  box-shadow:
+    inset 0 1px 0 hsl(34 30% 30% / 0.35),
+    0 30px 70px -30px hsl(0 0% 0% / 0.9);
+}
+
+/* A thin scanline veil and a soft vignette: same glass, cheaper than blur. */
+main::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    hsl(0 0% 0% / 0.32) 0 1px,
+    transparent 1px 3px
+  );
+  opacity: 0.12;
+}
+
+main::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(
+    120% 100% at 50% 0%,
+    transparent 55%,
+    hsl(28 80% 4% / 0.5) 100%
+  );
 }
 
 #registers-panel {
   width: 260px;
   flex-shrink: 0;
-  border-right: 1px solid #30363d;
+  border-right: 1px solid var(--cv-line);
   padding: 12px;
   overflow-y: auto;
-  background: #0d1117;
+  background: var(--cv-panel);
+}
+
+#registers-panel h2,
+.panel-header h2 {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--cv-ink-dim);
+  letter-spacing: 0.16em;
 }
 
 #registers-panel h2 {
-  font-size: 11px;
-  text-transform: uppercase;
-  color: #8b949e;
-  letter-spacing: 0.5px;
   margin: 12px 0 6px;
 }
 
@@ -136,29 +283,31 @@ main {
 .reg-row.pc {
   grid-column: 1 / -1;
   margin-top: 4px;
-  border-top: 1px solid #21262d;
+  border-top: 1px solid var(--cv-line);
   padding-top: 6px;
 }
 
 .reg-label {
-  color: #8b949e;
+  color: var(--cv-ink-dim);
 }
 
 .reg-value {
-  color: #e6edf3;
+  color: var(--cv-ink);
   font-weight: 600;
 }
 
 .reg-value.changed {
-  animation: reg-flash 0.4s ease-out forwards;
+  animation: reg-flash 0.45s ease-out forwards;
 }
 
 @keyframes reg-flash {
   0% {
-    color: #ffa657;
+    color: #fff3d0;
+    text-shadow: 0 0 10px hsl(32 100% 60% / 0.9);
   }
   100% {
-    color: #e6edf3;
+    color: var(--cv-ink);
+    text-shadow: none;
   }
 }
 
@@ -173,18 +322,18 @@ main {
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border-radius: 3px;
+  border-radius: 2px;
   font-size: 12px;
   font-weight: 600;
-  border: 1px solid #30363d;
-  background: #161b22;
-  color: #484f58;
+  border: 1px solid var(--cv-line);
+  background: hsl(30 30% 8%);
+  color: var(--cv-ink-dim);
 }
 
 .flag-badge.active {
-  background: #1b3820;
-  border-color: #238636;
-  color: #3fb950;
+  background: hsl(150 60% 10%);
+  border-color: hsl(150 80% 55% / 0.5);
+  color: var(--cv-ok);
 }
 
 #bp-section {
@@ -195,23 +344,23 @@ main {
   display: inline-block;
   padding: 1px 6px;
   margin: 1px 2px;
-  border: 1px solid #484f58;
-  border-radius: 3px;
+  border: 1px solid var(--cv-line);
+  border-radius: 2px;
   font-size: 11px;
   cursor: pointer;
-  color: #f0883e;
-  background: #21262d;
+  color: var(--cv-ink-dim);
+  background: hsl(30 30% 10%);
 }
 
 .bp-chip:hover {
-  background: #f85149;
-  color: #fff;
-  border-color: #f85149;
+  background: var(--cv-warn);
+  color: hsl(24 40% 6%);
+  border-color: var(--cv-warn);
 }
 
 #bp-list {
   font-size: 12px;
-  color: #8b949e;
+  color: var(--cv-ink-dim);
   margin-bottom: 6px;
   min-height: 18px;
   line-height: 1.8;
@@ -219,47 +368,45 @@ main {
 
 #bp-form {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
 #bp-form input {
-  flex: 1;
-  background: #0d1117;
-  color: #c9d1d9;
-  border: 1px solid #30363d;
-  padding: 3px 6px;
+  flex: 1 0 100%;
+  background: hsl(30 30% 8%);
+  color: var(--cv-ink);
+  border: 1px solid hsl(32 60% 48% / 0.4);
+  padding: 4px 6px;
   font-family: inherit;
   font-size: 12px;
-  border-radius: 3px;
-  width: 80px;
+  border-radius: 2px;
+  width: auto;
 }
 
 #bp-form button {
-  background: #21262d;
-  color: #c9d1d9;
-  border: 1px solid #30363d;
-  padding: 3px 8px;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 11px;
-  border-radius: 3px;
+  flex: 1 1 0;
+  white-space: nowrap;
 }
 
-#bp-form button:hover {
-  background: #30363d;
+#bp-form input::placeholder,
+.panel-controls .addr-input::placeholder {
+  color: var(--cv-ink-faint);
 }
 
 #right-panel {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
 .panel {
-  border-bottom: 1px solid #30363d;
+  border-bottom: 1px solid var(--cv-line);
   display: flex;
   flex-direction: column;
+  background: var(--cv-panel);
 }
 
 .panel:last-child {
@@ -271,21 +418,18 @@ main {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 4px 12px;
-  background: #161b22;
+  border-bottom: 1px solid var(--cv-line);
+  background: hsl(30 22% 12% / 0.9);
   flex-shrink: 0;
 }
 
-.panel-header h2 {
-  font-size: 11px;
-  text-transform: uppercase;
-  color: #8b949e;
-  letter-spacing: 0.5px;
-}
-
 .panel-hint {
-  font-size: 11px;
-  color: #484f58;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cv-ink-faint);
 }
 
 .panel-controls {
@@ -295,31 +439,20 @@ main {
 }
 
 .panel-controls .addr-input {
-  background: #0d1117;
-  color: #c9d1d9;
-  border: 1px solid #30363d;
-  padding: 2px 6px;
+  background: hsl(30 30% 8%);
+  color: var(--cv-ink);
+  border: 1px solid hsl(32 60% 48% / 0.4);
+  padding: 3px 6px;
   font-family: inherit;
   font-size: 12px;
-  border-radius: 3px;
+  border-radius: 2px;
   width: 90px;
 }
 
 .panel-controls button,
 .panel-header button {
-  background: #21262d;
-  color: #c9d1d9;
-  border: 1px solid #30363d;
-  padding: 2px 8px;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 11px;
-  border-radius: 3px;
-}
-
-.panel-controls button:hover,
-.panel-header button:hover {
-  background: #30363d;
+  padding: 3px 8px;
+  font-size: 10px;
 }
 
 #disasm-panel {
@@ -329,7 +462,7 @@ main {
 
 #disasm-content {
   flex: 1;
-  overflow-y: auto;
+  overflow: auto;
   padding: 6px 12px;
   line-height: 1.5;
   font-size: 13px;
@@ -342,7 +475,7 @@ main {
 
 #memory-content {
   flex: 1;
-  overflow-y: auto;
+  overflow: auto;
   padding: 6px 12px;
   line-height: 1.5;
   font-size: 12px;
@@ -355,7 +488,7 @@ main {
 
 #log-content {
   flex: 1;
-  overflow-y: auto;
+  overflow: auto;
   padding: 6px 12px;
   line-height: 1.5;
   font-size: 12px;
@@ -374,39 +507,41 @@ pre {
 }
 
 .insn-line:hover {
-  background: #1c2128;
+  background: hsl(32 60% 40% / 0.12);
 }
 
 .insn-line.active {
-  background: #3b2e00;
+  background: hsl(32 80% 30% / 0.28);
   border-radius: 2px;
+  box-shadow: inset 2px 0 var(--cv-ink);
 }
 
 .insn-arrow {
-  color: #d29922;
+  color: var(--cv-ink);
   font-weight: bold;
   width: 18px;
   flex-shrink: 0;
+  text-shadow: 0 0 10px hsl(32 100% 55% / 0.6);
 }
 
 .insn-addr {
-  color: #484f58;
+  color: var(--cv-ink-dim);
   width: 60px;
   flex-shrink: 0;
 }
 
 .insn-bytes {
-  color: #8b949e;
+  color: var(--cv-ink-dim);
   width: 90px;
   flex-shrink: 0;
 }
 
 .insn-text {
-  color: #e6edf3;
+  color: var(--cv-ink);
 }
 
 .insn-text.bp {
-  color: #f0883e;
+  color: var(--cv-warn);
 }
 
 .mem-line {
@@ -415,42 +550,42 @@ pre {
 }
 
 .mem-addr {
-  color: #484f58;
+  color: var(--cv-ink-dim);
   width: 65px;
   flex-shrink: 0;
 }
 
 .mem-hex {
-  color: #e6edf3;
+  color: var(--cv-ink);
 }
 
 .mem-ascii {
-  color: #8b949e;
+  color: var(--cv-ink-dim);
   margin-left: 8px;
 }
 
 .log-line {
-  color: #8b949e;
+  color: var(--cv-ink-dim);
 }
 
 .log-line.error {
-  color: #f85149;
+  color: var(--cv-warn);
 }
 
 .log-line.breakpoint {
-  color: #d29922;
+  color: var(--cv-hot);
 }
 
 .log-line.halted {
-  color: #ffa657;
+  color: var(--cv-ink);
 }
 
 .log-line.console {
-  color: #7ee787;
+  color: var(--cv-ok);
 }
 
 .log-line.bdos {
-  color: #79c0ff;
+  color: var(--cv-hot);
 }
 
 body.loading {
@@ -468,19 +603,124 @@ body.loading select {
 }
 
 ::-webkit-scrollbar-track {
-  background: #0d1117;
+  background: hsl(30 20% 7%);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #30363d;
+  background: hsl(32 30% 24%);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #484f58;
+  background: hsl(32 50% 38%);
 }
 
 :focus-visible {
-  outline: 2px solid #58a6ff;
+  outline: 2px solid var(--cv-hot);
   outline-offset: 1px;
+}
+
+/* Touch targets: the debugger is usable on a phone without zooming. */
+@media (pointer: coarse), (max-width: 700px) {
+  #toolbar button,
+  #bp-form button,
+  .panel-controls button,
+  .panel-header button,
+  #rom-select {
+    min-height: 44px;
+  }
+}
+
+/* Narrow screens: stack the columns instead of clipping them. */
+@media (max-width: 720px) {
+  body {
+    overflow-y: auto;
+    height: auto;
+    min-height: 100vh;
+  }
+
+  header {
+    padding: 8px 10px;
+  }
+
+  header h1 {
+    font-size: 12px;
+    letter-spacing: 0.12em;
+  }
+
+  #toolbar {
+    padding: 8px 10px;
+  }
+
+  main {
+    flex-direction: column;
+    overflow: visible;
+    margin: 8px;
+  }
+
+  #registers-panel {
+    width: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--cv-line);
+    overflow: visible;
+  }
+
+  #right-panel {
+    overflow: visible;
+  }
+
+  #disasm-panel,
+  #memory-panel,
+  #log-panel {
+    flex: 0 0 auto;
+  }
+
+  #disasm-content,
+  #memory-content,
+  #log-content {
+    max-height: 300px;
+    overflow: auto;
+  }
+
+  #disasm-content {
+    min-height: 220px;
+  }
+
+  #memory-content,
+  #log-content {
+    min-height: 160px;
+  }
+
+  /* A 430 px caben los 16 bytes si se recorta el margen y se oculta el
+     ASCII decorativo: el hex sigue completo y no hay scroll escondido. */
+  #memory-content {
+    font-size: 11px;
+  }
+
+  .mem-addr {
+    width: 58px;
+  }
+
+  .mem-ascii {
+    display: none;
+  }
+
+  #log-content {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Motion is optional; information is not. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .reg-value.changed {
+    color: var(--cv-hot);
+  }
 }
