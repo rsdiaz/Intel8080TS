@@ -401,7 +401,10 @@
 
             <div class="cv-lesson" id="cv-lesson" hidden>
               <div class="cv-lesson-head">
-                <h2>Lección · ¿Adónde vuelve RET?</h2>
+                <h2>
+                  Lección ·
+                  <span id="cv-lesson-title">¿Adónde vuelve RET?</span>
+                </h2>
                 <span class="cv-lesson-status" id="cv-lesson-status"
                   >Sin cargar</span
                 >
@@ -430,6 +433,47 @@
                 <b>0xF000</b>. Los bytes <b>0A 01</b> siguen en <b>0xEFFE</b> y
                 <b>0xEFFF</b>: la pila no se borra, solo se mueve el puntero.
               </p>
+              <div class="cv-alu" id="cv-alu-card" hidden>
+                <p class="cv-alu-intro" id="cv-alu-intro">
+                  Avanza instrucción a instrucción. Cuando el paso sea
+                  <b>ADD</b>, <b>ADI</b> o <b>DAA</b> verás aquí los operandos
+                  reales, los dos nibbles separados y el flag que cambió.
+                </p>
+                <div class="cv-alu-body" id="cv-alu-body" hidden>
+                  <div class="cv-alu-expr" id="cv-alu-expr">—</div>
+                  <div
+                    class="cv-alu-grid"
+                    role="group"
+                    aria-label="Nibbles del acumulador, del operando y del resultado"
+                  >
+                    <div class="cv-alu-operand">
+                      <span class="cv-alu-cap">A antes</span>
+                      <div class="cv-alu-nibbles" id="cv-alu-left"></div>
+                    </div>
+                    <span class="cv-alu-sign" id="cv-alu-op">+</span>
+                    <div class="cv-alu-operand" id="cv-alu-right-wrap">
+                      <span class="cv-alu-cap">operando</span>
+                      <div class="cv-alu-nibbles" id="cv-alu-right"></div>
+                    </div>
+                    <span class="cv-alu-sign" id="cv-alu-eq">=</span>
+                    <div class="cv-alu-operand">
+                      <span class="cv-alu-cap">A después</span>
+                      <div class="cv-alu-nibbles" id="cv-alu-result"></div>
+                    </div>
+                  </div>
+                  <div
+                    class="cv-alu-flags"
+                    id="cv-alu-flags"
+                    aria-label="Flags AC y CY antes y después"
+                  ></div>
+                  <p class="cv-alu-note" id="cv-alu-note"></p>
+                  <p class="cv-alu-rule">
+                    <b>AC</b> es el acarreo del nibble bajo (bit 3);
+                    <b>CY</b> es el acarreo del byte entero (bit 7). Son flags
+                    distintos: uno puede activarse sin el otro.
+                  </p>
+                </div>
+              </div>
             </div>
 
             <div class="cv-deck">
@@ -458,6 +502,13 @@
                     <option value="1">×1</option>
                     <option value="2">×2</option>
                     <option value="4">×4</option>
+                  </select>
+                </label>
+                <label class="cv-lesson-pick"
+                  >Lección
+                  <select id="cv-lesson-select">
+                    <option value="call-ret">CALL y RET</option>
+                    <option value="alu-flags">ALU y flags</option>
                   </select>
                 </label>
                 <button id="cv-reset-lesson" type="button" disabled>

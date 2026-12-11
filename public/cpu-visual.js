@@ -23,6 +23,28 @@
   const CONDITIONAL_CALL_RE = /^(CNZ|CZ|CNC|CC|CPO|CPE|CP|CM)\b/
   const CONDITIONAL_RET_RE = /^(RNZ|RZ|RNC|RC|RPO|RPE|RP|RM)\b/
 
+  // Only used to print the operation with its real operands; the numeric
+  // result and the flags always come from the CPU state.
+  const ALU_SIGNS = {
+    ADD: '+',
+    ADC: '+',
+    ADI: '+',
+    ACI: '+',
+    SUB: '−',
+    SBB: '−',
+    SUI: '−',
+    SBI: '−',
+    CMP: '−',
+    CPI: '−',
+    ANA: '&',
+    ANI: '&',
+    ORA: '|',
+    ORI: '|',
+    XRA: '^',
+    XRI: '^',
+    DAA: ''
+  }
+
   // ─── DOM ───
 
   const visualView = $('visual-view')
@@ -51,10 +73,25 @@
 
   const lessonEl = $('cv-lesson')
   const lessonStatusEl = $('cv-lesson-status')
+  const lessonTitleEl = $('cv-lesson-title')
+  const lessonSelectEl = $('cv-lesson-select')
   const questionEl = $('cv-question')
   const feedbackEl = $('cv-feedback')
   const conclusionEl = $('cv-conclusion')
   const choiceButtons = Array.from(document.querySelectorAll('[data-answer]'))
+
+  const aluCardEl = $('cv-alu-card')
+  const aluIntroEl = $('cv-alu-intro')
+  const aluBodyEl = $('cv-alu-body')
+  const aluExprEl = $('cv-alu-expr')
+  const aluOpEl = $('cv-alu-op')
+  const aluEqEl = $('cv-alu-eq')
+  const aluRightWrapEl = $('cv-alu-right-wrap')
+  const aluLeftEl = $('cv-alu-left')
+  const aluRightEl = $('cv-alu-right')
+  const aluResultEl = $('cv-alu-result')
+  const aluFlagsEl = $('cv-alu-flags')
+  const aluNoteEl = $('cv-alu-note')
 
   const stepBtn = $('cv-step')
   const nextPhaseBtn = $('cv-next-phase')
@@ -83,6 +120,7 @@
   let speed = 1
 
   const lesson = {
+    kind: 'call-ret', // call-ret | alu-flags
     active: false,
     stage: 'idle', // idle | question | running | done | stale
     answered: false,
@@ -196,6 +234,11 @@
       if (event.kind === 'stack-write' || event.kind === 'stack-read') {
         phases.push({ type: 'stack', events: [event], event })
       }
+    }
+
+    const alu = events.find((event) => event.kind === 'alu')
+    if (alu) {
+      phases.push({ type: 'alu', events: [alu], event: alu })
     }
 
     const transfer = events.find((event) => event.kind === 'control-transfer')
@@ -552,6 +595,14 @@
       setHot('cv-box-stack', true)
       setHot('cv-wire-stack-bus', true)
       setHot('cv-flow-label', true)
+    } else if (phase?.type === 'alu') {
+      busText = 'ALU'
+      flow = `${phase.event.operation} ${hex8(phase.event.left)} → ${hex8(
+        phase.event.result
+      )}`
+      setHot('cv-box-a', true)
+      setHot('cv-box-ctrl', true)
+      setHot('cv-flow-label', true)
     } else if (phase?.type === 'control') {
       busText = 'SALTA'
       flow = `salta → 0x${hex16(phase.event.to)}`
@@ -755,6 +806,9 @@
     if (phase.type === 'control') {
       return `Salto · ${current.mnemonic} a 0x${hex16(phase.event.to)}`
     }
+    if (phase.type === 'alu') {
+      return `ALU · ${phase.event.operation}`
+    }
     return 'Sin accesos observables'
   }
 
@@ -916,6 +970,27 @@
       return `El PC salta de 0x${hex16(event.from)} a 0x${hex16(event.to)}.`
     }
 
+    if (phase.type === 'alu') {
+      const event = phase.event
+      if (event.operation === 'DAA') {
+        return `DAA no suma un operando: corrige 0x${hex8(
+          event.left
+        )} a 0x${hex8(event.result)} usando AC y CY. AC venía a ${
+          current.before.flags.A ? '1' : '0'
+        } y CY a ${
+          current.before.flags.C ? '1' : '0'
+        }. Sin AC la corrección decimal sería otra.`
+      }
+      const sign = ALU_SIGNS[event.operation] || '+'
+      return `La ALU opera 0x${hex8(event.left)} ${sign} 0x${hex8(
+        event.right
+      )}${event.carryIn ? ' + 1 (CY)' : ''} y deja 0x${hex8(
+        event.result
+      )} en A. AC marca el acarreo del nibble bajo (bit 3) y CY el del byte (bit 7); aquí AC=${
+        current.after.flags.A ? 1 : 0
+      } y CY=${current.after.flags.C ? 1 : 0}.`
+    }
+
     return 'Esta instrucción no produjo accesos de memoria observables; el estado final está en el diagrama.'
   }
 
@@ -950,10 +1025,22 @@
         text =
           'La CPU está detenida (HALT). Reinicia la lección o vuelve al debugger para cargar otra ROM.'
       } else if (lesson.active && lesson.stage === 'loading') {
-        text = 'Cargando la lección y buscando el CALL en 0x0107…'
-      } else if (lesson.active && lesson.stage === 'question') {
+        text =
+          lesson.kind === 'alu-flags'
+            ? 'Cargando alu-flags.com en 0x0100…'
+            : 'Cargando la lección y buscando el CALL en 0x0107…'
+      } else if (
+        lesson.active &&
+        lesson.kind === 'call-ret' &&
+        lesson.stage === 'question'
+      ) {
         text =
           'Detente antes de ejecutar. Predice qué dirección guardará el CALL en la pila; después verás las fases reales.'
+      } else if (lesson.active && lesson.kind === 'alu-flags') {
+        text =
+          lesson.stage === 'running'
+            ? 'Lección cargada en 0x0100. Avanza instrucción a instrucción: en ADD, ADI y DAA aparecerá la tarjeta de la ALU.'
+            : 'Elige una lección y pulsa Cargar lección.'
       } else if (lesson.active && lesson.stage === 'stale') {
         text =
           'El estado del CPU cambió mientras estabas fuera. Reinicia la lección para volver a un punto conocido.'
@@ -968,13 +1055,24 @@
     codeAddrEl.textContent = current
       ? `· 0x${hex16(current.executed)}`
       : `· PC 0x${hex16(lastState?.registers.programCounter ?? 0)}`
-    romEl.textContent = lesson.active ? 'factorial.com' : 'sesión actual'
+    romEl.textContent = lesson.active
+      ? lesson.kind === 'alu-flags'
+        ? 'alu-flags.com'
+        : 'factorial.com'
+      : 'sesión actual'
   }
 
   // ─── Rendering: lesson ───
 
   function renderLesson() {
     lessonEl.hidden = !lesson.active
+    lessonTitleEl.textContent =
+      lesson.kind === 'alu-flags'
+        ? 'ALU y flags: dos acarreos'
+        : '¿Adónde vuelve RET?'
+    if (lessonSelectEl.value !== lesson.kind) {
+      lessonSelectEl.value = lesson.kind
+    }
     if (!lesson.active) return
 
     const stageText = {
@@ -990,13 +1088,16 @@
       : stageText[lesson.stage] || ''
 
     const showQuestion =
-      lesson.stage === 'question' ||
-      lesson.stage === 'running' ||
-      lesson.stage === 'stale'
+      lesson.kind === 'call-ret' &&
+      (lesson.stage === 'question' ||
+        lesson.stage === 'running' ||
+        lesson.stage === 'stale')
     questionEl.hidden = !showQuestion
-    conclusionEl.hidden = lesson.stage !== 'done'
+    conclusionEl.hidden = !(
+      lesson.kind === 'call-ret' && lesson.stage === 'done'
+    )
 
-    if (lesson.answered) {
+    if (lesson.kind === 'call-ret' && lesson.answered) {
       feedbackEl.hidden = false
       feedbackEl.classList.toggle('is-wrong', !lesson.correct)
       if (lesson.stage === 'stale') {
@@ -1026,6 +1127,135 @@
         'is-wrong',
         lesson.answered && !lesson.correct && lesson.chosen === answer
       )
+    }
+  }
+
+  function currentAluEvent() {
+    if (!current) return null
+    return current.events.find((event) => event.kind === 'alu') || null
+  }
+
+  function renderNibbles(container, value, carryLow, carryHigh) {
+    container.textContent = ''
+    const digits = hex8(value)
+    const high = document.createElement('span')
+    high.className = 'cv-nibble cv-nibble-high'
+    high.textContent = digits[0]
+    high.setAttribute('aria-label', `nibble alto ${digits[0]}`)
+    if (carryHigh) high.classList.add('is-carry')
+    const low = document.createElement('span')
+    low.className = 'cv-nibble cv-nibble-low'
+    low.textContent = digits[1]
+    low.setAttribute('aria-label', `nibble bajo ${digits[1]}`)
+    if (carryLow) low.classList.add('is-carry')
+    container.append(high, low)
+  }
+
+  function flagChip(label, hint, before, after) {
+    const chip = document.createElement('span')
+    chip.className = 'cv-flag-chip' + (after ? ' is-on' : '')
+    if (before !== after) chip.classList.add('is-changed')
+    chip.textContent = `${label} · ${hint}: ${before ? 1 : 0}${
+      before !== after ? ` → ${after ? 1 : 0}` : ''
+    }`
+    return chip
+  }
+
+  const bcdValue = (value) => ((value >> 4) & 0x0f) * 10 + (value & 0x0f)
+
+  function renderAluCard() {
+    const isAluLesson = lesson.active && lesson.kind === 'alu-flags'
+    aluCardEl.hidden = !isAluLesson
+    if (!isAluLesson) return
+
+    const event = currentAluEvent()
+    aluBodyEl.hidden = !event
+    aluIntroEl.hidden = Boolean(event)
+    if (!event) return
+
+    // Flags always come from the server snapshots: `before` is
+    // visual.before.flags and `after` is state.flags. Nothing is
+    // recalculated in the browser.
+    const before = current.before.flags
+    const after = current.after.flags
+    const acChanged = before.A !== after.A
+    const cyChanged = before.C !== after.C
+    const isDaa = event.operation === 'DAA'
+    const isCompare =
+      event.operation === 'CMP' || event.operation === 'CPI'
+    const sign = ALU_SIGNS[event.operation] || '+'
+    const carryText = event.carryIn ? ' + 1 (CY)' : ''
+
+    if (isDaa) {
+      const correction = (event.result - event.left) & 0xff
+      aluExprEl.textContent = `DAA  0x${hex8(event.left)} → 0x${hex8(
+        event.result
+      )}${correction ? ` (+0x${hex8(correction)})` : ''}`
+    } else if (isCompare) {
+      aluExprEl.textContent = `${event.operation}  0x${hex8(
+        event.left
+      )} ${sign} 0x${hex8(event.right)} (solo flags)`
+    } else {
+      aluExprEl.textContent = `${event.operation}  0x${hex8(
+        event.left
+      )} ${sign} 0x${hex8(event.right)}${carryText} = 0x${hex8(
+        event.result
+      )}`
+    }
+
+    aluOpEl.textContent = sign
+    aluOpEl.hidden = isDaa
+    aluRightWrapEl.hidden = isDaa
+    aluEqEl.hidden = isCompare
+
+    // AC is the carry out of bit 3 (low nibble); CY is the carry out of
+    // bit 7 (the whole byte). DAA reads the incoming AC, so it highlights
+    // the low nibble even though the post-DAA AC may already be 0.
+    const lowCarry = (acChanged && after.A) || (isDaa && before.A)
+    const highCarry = cyChanged && after.C
+    renderNibbles(aluLeftEl, event.left, lowCarry, highCarry)
+    renderNibbles(aluRightEl, event.right, lowCarry, highCarry)
+    renderNibbles(aluResultEl, event.result, false, highCarry)
+
+    aluFlagsEl.textContent = ''
+    aluFlagsEl.append(
+      flagChip('AC', 'nibble bajo (bit 3)', before.A, after.A),
+      flagChip('CY', 'byte (bit 7)', before.C, after.C)
+    )
+
+    if (isDaa) {
+      aluNoteEl.textContent = before.A
+        ? `DAA usa AC: venía a 1, así que suma 0x06 y 0x${hex8(
+            event.left
+          )} pasa a 0x${hex8(
+            event.result
+          )}. Sin AC no habría corrección: 0x${hex8(
+            event.left
+          )} se quedaría igual y leeríamos ${bcdValue(
+            event.left
+          )} decimal en vez de ${bcdValue(event.result)}.`
+        : `DAA usa AC: venía a 0, así que no suma 0x06 por el nibble bajo; la corrección, si toca, es la del nibble alto.`
+    } else if (cyChanged && after.C) {
+      const full = event.left + event.right + event.carryIn
+      aluNoteEl.textContent = `El byte entero desbordó: 0x${hex8(
+        event.left
+      )} + 0x${hex8(event.right)}${
+        event.carryIn ? ' + 1' : ''
+      } = 0x${full.toString(16).toUpperCase()}. CY se activa y A solo conserva los 8 bits (0x${hex8(
+        event.result
+      )}). El nibble bajo no desbordó, así que AC queda a 0.`
+    } else if (acChanged && after.A) {
+      aluNoteEl.textContent = `El nibble bajo desbordó: ${(
+        event.left & 0x0f
+      )} + ${event.right & 0x0f}${
+        event.carryIn ? ' + 1' : ''
+      } = ${(event.left & 0x0f) + (event.right & 0x0f) + event.carryIn}. AC se activa; CY sigue a 0 porque el byte entero no desbordó.`
+    } else if (!after.A && !after.C) {
+      aluNoteEl.textContent =
+        'Ni el nibble bajo ni el byte desbordaron: AC y CY quedan a 0.'
+    } else {
+      aluNoteEl.textContent =
+        'Los flags AC y CY no cambiaron en esta operación; la tarjeta solo resalta el que se mueve.'
     }
   }
 
@@ -1069,6 +1299,7 @@
     renderStack()
     renderNarration()
     renderLesson()
+    renderAluCard()
     renderControls()
   }
 
@@ -1128,6 +1359,7 @@
   function maybeCompleteLesson() {
     if (
       lesson.active &&
+      lesson.kind === 'call-ret' &&
       lesson.atRet &&
       lesson.stage !== 'done' &&
       current &&
@@ -1243,7 +1475,7 @@
         )
       }
 
-      if (lesson.active) {
+      if (lesson.active && lesson.kind === 'call-ret') {
         if (CALL_RE.test(current.disassembly) && current.executed === 0x0107) {
           lesson.stage = 'running'
           lesson.nearRet = false
@@ -1307,13 +1539,17 @@
     renderAll()
 
     try {
+      const romPath =
+        lesson.kind === 'alu-flags'
+          ? 'roms/examples/alu-flags.com'
+          : 'roms/examples/factorial.com'
       await api('/api/reset', {
         method: 'POST',
         body: JSON.stringify({})
       })
       await api('/api/load', {
         method: 'POST',
-        body: JSON.stringify({ path: 'roms/examples/factorial.com' })
+        body: JSON.stringify({ path: romPath })
       })
       await api('/api/reset', {
         method: 'POST',
@@ -1335,39 +1571,44 @@
       })
 
       let state = await fetchState()
-      let steps = 0
-      while (state.registers.programCounter !== 0x0107 && steps < 20) {
-        if (state.halted) {
-          throw new Error('la CPU se detuvo antes de llegar a 0x0107')
+      if (lesson.kind === 'call-ret') {
+        let steps = 0
+        while (state.registers.programCounter !== 0x0107 && steps < 20) {
+          if (state.halted) {
+            throw new Error('la CPU se detuvo antes de llegar a 0x0107')
+          }
+          const data = await api('/api/step', { method: 'POST' })
+          if (data.error) throw new Error(data.error)
+          state = data.state
+          steps += 1
         }
-        const data = await api('/api/step', { method: 'POST' })
-        if (data.error) throw new Error(data.error)
-        state = data.state
-        steps += 1
-      }
 
-      if (state.registers.programCounter !== 0x0107) {
-        throw new Error(
-          `no se llegó a 0x0107 en 20 pasos (PC=0x${hex16(
-            state.registers.programCounter
-          )})`
-        )
+        if (state.registers.programCounter !== 0x0107) {
+          throw new Error(
+            `no se llegó a 0x0107 en 20 pasos (PC=0x${hex16(
+              state.registers.programCounter
+            )})`
+          )
+        }
       }
 
       lastState = state
       halted = Boolean(state.halted)
       lesson.nearRet = false
-      // In the lesson, keep the program from 0x0100 visible so the CALL and
-      // its return address have context. Outside it, start at the PC.
+      // In a lesson, keep the program from 0x0100 visible so every step
+      // has context. Outside it, start at the PC.
       stateListing = await fetchDisasm(
         lesson.active ? 0x0100 : state.registers.programCounter,
-        lesson.active ? 15 : 18
+        18
       )
       stateMem = await readMemory(
         (state.registers.stackPointer - 8) & 0xffff,
         24
       )
-      lesson.stage = 'question'
+      // The CALL/RET lesson stops before 0x0107 to ask for a prediction;
+      // the ALU lesson starts at 0x0100 and advances one instruction at a
+      // time, showing the ALU card on ADD/ADI/DAA.
+      lesson.stage = lesson.kind === 'call-ret' ? 'question' : 'running'
       lesson.answered = false
       lesson.chosen = null
       lesson.correct = null
@@ -1393,6 +1634,7 @@
       halted ||
       error ||
       !lesson.active ||
+      lesson.kind !== 'call-ret' ||
       lesson.stage !== 'question' ||
       lesson.answered
     ) {
@@ -1436,7 +1678,7 @@
       stateListing = listing
       stateMem = memory
 
-      if (lesson.active) {
+      if (lesson.active && lesson.kind === 'call-ret') {
         if (lesson.stage === 'question' && pc !== 0x0107) {
           lesson.stage = 'stale'
           showBanner(
@@ -1451,6 +1693,14 @@
           )
         } else if (lesson.stage === 'running') {
           lesson.nearRet = pc === 0x011a
+        }
+      } else if (lesson.active && lesson.kind === 'alu-flags') {
+        if (pc < 0x0100 || pc > 0x0113) {
+          lesson.stage = 'stale'
+          showBanner(
+            'El programa ya no está en alu-flags.com. Reinicia la lección para volver a 0x0100.',
+            'info'
+          )
         }
       }
 
@@ -1527,6 +1777,27 @@
   speedSelect.addEventListener('change', () => {
     speed = Number(speedSelect.value) || 1
     if (playing) schedulePlay()
+  })
+
+  lessonSelectEl?.addEventListener('change', () => {
+    if (busy) return
+    pausePlayback(false)
+    lesson.kind =
+      lessonSelectEl.value === 'alu-flags' ? 'alu-flags' : 'call-ret'
+    // Switching lessons invalidates the loaded program: the old steps and
+    // the old card would lie about the new lesson. Force a fresh load.
+    lesson.active = false
+    lesson.stage = 'idle'
+    lesson.answered = false
+    lesson.chosen = null
+    lesson.correct = null
+    lesson.atRet = false
+    lesson.nearRet = false
+    current = null
+    codeKey = ''
+    clearError()
+    hideBanner()
+    renderAll()
   })
 
   loadLessonBtn.addEventListener('click', () => {
