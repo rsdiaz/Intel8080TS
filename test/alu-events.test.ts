@@ -205,3 +205,72 @@ test('el ejemplo alu-flags termina en HLT con A=0x17', () => {
   assert.equal(computer.getRegisterValue('A'), 0x17)
   assert.equal(computer.getProgramCounter(), 0x0113)
 })
+
+test('ADI borra un CY que venía activo si el byte no desborda (paso 3 de alu-flags)', () => {
+  const { cpu, bus } = connectCpu()
+
+  // 0x80 + 0x80 desborda el byte: CY=1 y AC=0.
+  bus.writeRam(0x80, 0x2000)
+  cpu.registers.programCounter = 0x2000
+  cpu.registers.A = 0x80
+  cpu.registers.B = 0x80
+  cpu.executeNextInstruction()
+  assert.equal(isFlagSet(cpu, Flag.C), true)
+  assert.equal(isFlagSet(cpu, Flag.A), false)
+
+  // MVI A,0x09 no toca los flags: CY sigue activo al llegar al ADI.
+  cpu.registers.A = 0x09
+  assert.equal(isFlagSet(cpu, Flag.C), true)
+
+  // ADI 0x08: 0x09 + 0x08 = 0x11 no desborda el byte, así que CY 1 → 0
+  // mientras AC pasa a 1. La tarjeta no puede decir "CY sigue a 0".
+  bus.writeRam(0xc6, 0x2001)
+  bus.writeRam(0x08, 0x2002)
+  cpu.registers.programCounter = 0x2001
+  const events: CpuEvent[] = []
+  cpu.setInstructionObserver((event) => events.push(event))
+  cpu.executeNextInstruction()
+  cpu.setInstructionObserver(null)
+
+  assert.deepEqual(aluEvents(events), [
+    {
+      kind: 'alu',
+      operation: 'ADI',
+      left: 0x09,
+      right: 0x08,
+      carryIn: 0,
+      result: 0x11
+    }
+  ])
+  assert.equal(isFlagSet(cpu, Flag.A), true)
+  assert.equal(isFlagSet(cpu, Flag.C), false)
+})
+
+test('ADD 0x8F + 0x81 desborda nibble bajo y byte: AC=1 y CY=1', () => {
+  const { cpu, bus } = connectCpu()
+  bus.writeRam(0x80, 0x2000)
+  cpu.registers.programCounter = 0x2000
+  cpu.registers.A = 0x8f
+  cpu.registers.B = 0x81
+  setFlag(cpu, Flag.A, false)
+  setFlag(cpu, Flag.C, false)
+
+  const events: CpuEvent[] = []
+  cpu.setInstructionObserver((event) => events.push(event))
+  cpu.executeNextInstruction()
+  cpu.setInstructionObserver(null)
+
+  assert.deepEqual(aluEvents(events), [
+    {
+      kind: 'alu',
+      operation: 'ADD',
+      left: 0x8f,
+      right: 0x81,
+      carryIn: 0,
+      result: 0x10
+    }
+  ])
+  // La rama "CY se activa" tampoco puede afirmar que AC quedó a 0.
+  assert.equal(isFlagSet(cpu, Flag.A), true)
+  assert.equal(isFlagSet(cpu, Flag.C), true)
+})

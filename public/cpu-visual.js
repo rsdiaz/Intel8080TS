@@ -1184,6 +1184,21 @@
     const isCompare = event.operation === 'CMP' || event.operation === 'CPI'
     const sign = ALU_SIGNS[event.operation] || '+'
     const carryText = event.carryIn ? ' + 1 (CY)' : ''
+    const flagBit = (value) => (value ? 1 : 0)
+    // The note only says what the snapshots say: "sigue a X" when the flag
+    // kept its value, "pasa de X a Y" when it moved. Causal explanations
+    // are reserved for the add-like ops, where the post-op AC/CY are
+    // literally the carry out of bit 3 and bit 8.
+    const acText = acChanged
+      ? `AC pasa de ${flagBit(before.A)} a ${flagBit(after.A)}`
+      : `AC sigue a ${flagBit(after.A)}`
+    const cyText = cyChanged
+      ? `CY pasa de ${flagBit(before.C)} a ${flagBit(after.C)}`
+      : `CY sigue a ${flagBit(after.C)}`
+    const isAdd = ['ADD', 'ADC', 'ADI', 'ACI'].includes(event.operation)
+    const isSub = ['SUB', 'SBB', 'SUI', 'SBI', 'CMP', 'CPI'].includes(
+      event.operation
+    )
 
     if (isDaa) {
       const correction = (event.result - event.left) & 0xff
@@ -1232,27 +1247,47 @@
             event.left
           )} decimal en vez de ${bcdValue(event.result)}.`
         : `DAA usa AC: venía a 0, así que no suma 0x06 por el nibble bajo; la corrección, si toca, es la del nibble alto.`
-    } else if (cyChanged && after.C) {
-      const full = event.left + event.right + event.carryIn
-      aluNoteEl.textContent = `El byte entero desbordó: 0x${hex8(
-        event.left
-      )} + 0x${hex8(event.right)}${
+    } else if (isAdd) {
+      const sum = event.left + event.right + event.carryIn
+      const sumText = `0x${hex8(event.left)} + 0x${hex8(event.right)}${
+        event.carryIn ? ' + 1 (CY)' : ''
+      } = 0x${sum.toString(16).toUpperCase()}`
+      const lowNibble = `${event.left & 0x0f} + ${event.right & 0x0f}${
         event.carryIn ? ' + 1' : ''
-      } = 0x${full.toString(16).toUpperCase()}. CY se activa y A solo conserva los 8 bits (0x${hex8(
-        event.result
-      )}). El nibble bajo no desbordó, así que AC queda a 0.`
-    } else if (acChanged && after.A) {
-      aluNoteEl.textContent = `El nibble bajo desbordó: ${
-        event.left & 0x0f
-      } + ${event.right & 0x0f}${
-        event.carryIn ? ' + 1' : ''
-      } = ${(event.left & 0x0f) + (event.right & 0x0f) + event.carryIn}. AC se activa; CY sigue a 0 porque el byte entero no desbordó.`
-    } else if (!after.A && !after.C) {
-      aluNoteEl.textContent =
-        'Ni el nibble bajo ni el byte desbordaron: AC y CY quedan a 0.'
+      } = ${(event.left & 0x0f) + (event.right & 0x0f) + event.carryIn}`
+      if (cyChanged && after.C) {
+        aluNoteEl.textContent = `El byte entero desbordó: ${sumText}. CY se activa y A solo conserva los 8 bits (0x${hex8(
+          event.result
+        )}). ${acText}: el nibble bajo ${
+          after.A ? 'también desbordó' : 'no desbordó'
+        }.`
+      } else if (acChanged && after.A) {
+        aluNoteEl.textContent = `El nibble bajo desbordó: ${lowNibble}. AC se activa; ${cyText}${
+          after.C
+            ? ': el byte entero también desbordó'
+            : cyChanged
+              ? ': el byte entero no desbordó, así que el acarreo anterior no se conserva'
+              : ' porque el byte entero no desbordó'
+        }.`
+      } else if (!after.A && !after.C) {
+        aluNoteEl.textContent = `Ni el nibble bajo ni el byte desbordaron (${sumText}); ${acText} y ${cyText}.`
+      } else {
+        aluNoteEl.textContent = `${sumText}. ${acText} y ${cyText}.`
+      }
+    } else if (isSub) {
+      // In SUB/CMP AC is the carry out of bit 3 of A + ~B + 1, which is
+      // the opposite of the low-nibble borrow, so no overflow story here.
+      aluNoteEl.textContent = `La resta 0x${hex8(event.left)} − 0x${hex8(
+        event.right
+      )}${
+        event.carryIn ? ' − 1 (CY)' : ''
+      } da 0x${hex8(event.result)}. ${cyText}: ${
+        after.C
+          ? 'el minuendo es menor que el sustraendo'
+          : 'el minuendo no es menor que el sustraendo'
+      }. ${acText} (AC es el acarreo del bit 3, no el préstamo del nibble).`
     } else {
-      aluNoteEl.textContent =
-        'Los flags AC y CY no cambiaron en esta operación; la tarjeta solo resalta el que se mueve.'
+      aluNoteEl.textContent = `${acText} y ${cyText}.`
     }
   }
 
