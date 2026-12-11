@@ -94,6 +94,13 @@ type RegisterPairStackName = 'B' | 'D' | 'H' | 'PSW'
  *  - `control-transfer`: la CPU deja de avanzar secuencialmente y salta de
  *    `from` (dirección del opcode) a `to`. Cubre saltos, llamadas y
  *    retornos.
+ *  - `alu`: una operación de la ALU. `left` es el acumulador antes,
+ *    `right` el operando (0 en DAA, que no tiene), `carryIn` el acarreo o
+ *    borrow de entrada (solo ADC/ACI/SBB/SBI) y `result` el acumulador
+ *    después. En CMP la ALU resta pero no escribe A, así que `result`
+ *    coincide con `left`. Los flags no viajan en el evento a propósito:
+ *    quien dibuje ya recibe el estado real antes y después, y copiarlos
+ *    aquí crearía dos fuentes que podrían desincronizarse.
  */
 export type CpuEvent =
   | { kind: 'opcode-read'; address: number; value: number }
@@ -111,6 +118,14 @@ export type CpuEvent =
       stackPointer: number
     }
   | { kind: 'control-transfer'; from: number; to: number }
+  | {
+      kind: 'alu'
+      operation: string
+      left: number
+      right: number
+      carryIn: number
+      result: number
+    }
 
 export class Intel8080 {
   registers: Register
@@ -563,6 +578,34 @@ export class Intel8080 {
     }
   }
 
+  /**
+   * Emite la operación de ALU desde la misma rama que ya calculó el
+   * resultado. Se llama con los valores reales (no se rehace la cuenta) y
+   * solo cuando hay observador, igual que el resto de eventos.
+   *
+   * El mnemónico se pasa desde la rama porque es el único sitio que lo
+   * conoce: los helpers de flags son compartidos por ADD/ADC/ADI/ACI y no
+   * deben adivinar qué instrucción los invocó.
+   */
+  private emitAlu(
+    operation: string,
+    left: number,
+    right: number,
+    carryIn: number,
+    result: number
+  ) {
+    if (this.instructionObserver !== null) {
+      this.instructionObserver({
+        kind: 'alu',
+        operation,
+        left: left & 0xff,
+        right: right & 0xff,
+        carryIn,
+        result: result & 0xff
+      })
+    }
+  }
+
   private executeTransferInstruction(opcode: number) {
     if (opcode >= 0x40 && opcode <= 0x7f && opcode !== 0x76) {
       const destRegisterCode = (opcode >> 3) & 0x07
@@ -615,7 +658,9 @@ export class Intel8080 {
       const srcRegisterName = this.getRegisterNameByCode(srcRegisterCode)
       const value = this.readRegisterOrMemory(srcRegisterCode)
       const carryIn = this.isFlagSet(Flag.C) ? 1 : 0
-      this.registers.A = this.applyAddFlags(this.registers.A, value, carryIn)
+      const left = this.registers.A
+      this.registers.A = this.applyAddFlags(left, value, carryIn)
+      this.emitAlu('ADC', left, value, carryIn, this.registers.A)
 
       return {
         Disassemble: `ADC ${srcRegisterName}`,
@@ -627,7 +672,9 @@ export class Intel8080 {
       const srcRegisterCode = opcode & 0x07
       const srcRegisterName = this.getRegisterNameByCode(srcRegisterCode)
       const value = this.readRegisterOrMemory(srcRegisterCode)
-      this.registers.A = this.applyAddFlags(this.registers.A, value)
+      const left = this.registers.A
+      this.registers.A = this.applyAddFlags(left, value)
+      this.emitAlu('ADD', left, value, 0, this.registers.A)
 
       return {
         Disassemble: `ADD ${srcRegisterName}`,
@@ -640,7 +687,9 @@ export class Intel8080 {
       const srcRegisterName = this.getRegisterNameByCode(srcRegisterCode)
       const value = this.readRegisterOrMemory(srcRegisterCode)
       const borrowIn = this.isFlagSet(Flag.C) ? 1 : 0
-      this.registers.A = this.applySubFlags(this.registers.A, value, borrowIn)
+      const left = this.registers.A
+      this.registers.A = this.applySubFlags(left, value, borrowIn)
+      this.emitAlu('SBB', left, value, borrowIn, this.registers.A)
 
       return {
         Disassemble: `SBB ${srcRegisterName}`,
@@ -652,7 +701,9 @@ export class Intel8080 {
       const srcRegisterCode = opcode & 0x07
       const srcRegisterName = this.getRegisterNameByCode(srcRegisterCode)
       const value = this.readRegisterOrMemory(srcRegisterCode)
-      this.registers.A = this.applySubFlags(this.registers.A, value)
+      const left = this.registers.A
+      this.registers.A = this.applySubFlags(left, value)
+      this.emitAlu('SUB', left, value, 0, this.registers.A)
 
       return {
         Disassemble: `SUB ${srcRegisterName}`,
@@ -664,7 +715,9 @@ export class Intel8080 {
       const srcRegisterCode = opcode & 0x07
       const srcRegisterName = this.getRegisterNameByCode(srcRegisterCode)
       const value = this.readRegisterOrMemory(srcRegisterCode)
-      this.registers.A = this.applyAndFlags(this.registers.A, value)
+      const left = this.registers.A
+      this.registers.A = this.applyAndFlags(left, value)
+      this.emitAlu('ANA', left, value, 0, this.registers.A)
 
       return {
         Disassemble: `ANA ${srcRegisterName}`,
@@ -676,7 +729,9 @@ export class Intel8080 {
       const srcRegisterCode = opcode & 0x07
       const srcRegisterName = this.getRegisterNameByCode(srcRegisterCode)
       const value = this.readRegisterOrMemory(srcRegisterCode)
-      this.registers.A = this.applyLogicalFlags(this.registers.A ^ value, false)
+      const left = this.registers.A
+      this.registers.A = this.applyLogicalFlags(left ^ value, false)
+      this.emitAlu('XRA', left, value, 0, this.registers.A)
 
       return {
         Disassemble: `XRA ${srcRegisterName}`,
@@ -688,7 +743,9 @@ export class Intel8080 {
       const srcRegisterCode = opcode & 0x07
       const srcRegisterName = this.getRegisterNameByCode(srcRegisterCode)
       const value = this.readRegisterOrMemory(srcRegisterCode)
-      this.registers.A = this.applyLogicalFlags(this.registers.A | value, false)
+      const left = this.registers.A
+      this.registers.A = this.applyLogicalFlags(left | value, false)
+      this.emitAlu('ORA', left, value, 0, this.registers.A)
 
       return {
         Disassemble: `ORA ${srcRegisterName}`,
@@ -700,7 +757,9 @@ export class Intel8080 {
       const srcRegisterCode = opcode & 0x07
       const srcRegisterName = this.getRegisterNameByCode(srcRegisterCode)
       const value = this.readRegisterOrMemory(srcRegisterCode)
-      this.applySubFlags(this.registers.A, value)
+      const left = this.registers.A
+      this.applySubFlags(left, value)
+      this.emitAlu('CMP', left, value, 0, this.registers.A)
 
       return {
         Disassemble: `CMP ${srcRegisterName}`,
@@ -743,7 +802,9 @@ export class Intel8080 {
 
     if (opcode === 0xc6) {
       const immediateValue = this.getNextByte()
-      this.registers.A = this.applyAddFlags(this.registers.A, immediateValue)
+      const left = this.registers.A
+      this.registers.A = this.applyAddFlags(left, immediateValue)
+      this.emitAlu('ADI', left, immediateValue, 0, this.registers.A)
       return {
         Disassemble: `ADI #0x${immediateValue.toString(16).padStart(2, '0')}`,
         Ticks: 7
@@ -753,11 +814,9 @@ export class Intel8080 {
     if (opcode === 0xce) {
       const immediateValue = this.getNextByte()
       const carryIn = this.isFlagSet(Flag.C) ? 1 : 0
-      this.registers.A = this.applyAddFlags(
-        this.registers.A,
-        immediateValue,
-        carryIn
-      )
+      const left = this.registers.A
+      this.registers.A = this.applyAddFlags(left, immediateValue, carryIn)
+      this.emitAlu('ACI', left, immediateValue, carryIn, this.registers.A)
       return {
         Disassemble: `ACI #0x${immediateValue.toString(16).padStart(2, '0')}`,
         Ticks: 7
@@ -766,7 +825,9 @@ export class Intel8080 {
 
     if (opcode === 0xd6) {
       const immediateValue = this.getNextByte()
-      this.registers.A = this.applySubFlags(this.registers.A, immediateValue)
+      const left = this.registers.A
+      this.registers.A = this.applySubFlags(left, immediateValue)
+      this.emitAlu('SUI', left, immediateValue, 0, this.registers.A)
       return {
         Disassemble: `SUI #0x${immediateValue.toString(16).padStart(2, '0')}`,
         Ticks: 7
@@ -776,11 +837,9 @@ export class Intel8080 {
     if (opcode === 0xde) {
       const immediateValue = this.getNextByte()
       const borrowIn = this.isFlagSet(Flag.C) ? 1 : 0
-      this.registers.A = this.applySubFlags(
-        this.registers.A,
-        immediateValue,
-        borrowIn
-      )
+      const left = this.registers.A
+      this.registers.A = this.applySubFlags(left, immediateValue, borrowIn)
+      this.emitAlu('SBI', left, immediateValue, borrowIn, this.registers.A)
       return {
         Disassemble: `SBI #0x${immediateValue.toString(16).padStart(2, '0')}`,
         Ticks: 7
@@ -789,7 +848,9 @@ export class Intel8080 {
 
     if (opcode === 0xe6) {
       const immediateValue = this.getNextByte()
-      this.registers.A = this.applyAndFlags(this.registers.A, immediateValue)
+      const left = this.registers.A
+      this.registers.A = this.applyAndFlags(left, immediateValue)
+      this.emitAlu('ANI', left, immediateValue, 0, this.registers.A)
       return {
         Disassemble: `ANI #0x${immediateValue.toString(16).padStart(2, '0')}`,
         Ticks: 7
@@ -798,10 +859,9 @@ export class Intel8080 {
 
     if (opcode === 0xee) {
       const immediateValue = this.getNextByte()
-      this.registers.A = this.applyLogicalFlags(
-        this.registers.A ^ immediateValue,
-        false
-      )
+      const left = this.registers.A
+      this.registers.A = this.applyLogicalFlags(left ^ immediateValue, false)
+      this.emitAlu('XRI', left, immediateValue, 0, this.registers.A)
       return {
         Disassemble: `XRI #0x${immediateValue.toString(16).padStart(2, '0')}`,
         Ticks: 7
@@ -810,10 +870,9 @@ export class Intel8080 {
 
     if (opcode === 0xf6) {
       const immediateValue = this.getNextByte()
-      this.registers.A = this.applyLogicalFlags(
-        this.registers.A | immediateValue,
-        false
-      )
+      const left = this.registers.A
+      this.registers.A = this.applyLogicalFlags(left | immediateValue, false)
+      this.emitAlu('ORI', left, immediateValue, 0, this.registers.A)
       return {
         Disassemble: `ORI #0x${immediateValue.toString(16).padStart(2, '0')}`,
         Ticks: 7
@@ -822,7 +881,9 @@ export class Intel8080 {
 
     if (opcode === 0xfe) {
       const immediateValue = this.getNextByte()
-      this.applySubFlags(this.registers.A, immediateValue)
+      const left = this.registers.A
+      this.applySubFlags(left, immediateValue)
+      this.emitAlu('CPI', left, immediateValue, 0, this.registers.A)
       return {
         Disassemble: `CPI #0x${immediateValue.toString(16).padStart(2, '0')}`,
         Ticks: 7
@@ -1069,7 +1130,11 @@ export class Intel8080 {
     }
 
     if (opcode === 0x27) {
-      this.registers.A = this.decimalAdjust(this.registers.A)
+      const left = this.registers.A
+      this.registers.A = this.decimalAdjust(left)
+      // DAA no tiene operando ni acarreo de entrada en el dato: la
+      // corrección la decide AC/CY, que ya están en los flags reales.
+      this.emitAlu('DAA', left, 0, 0, this.registers.A)
       return {
         Disassemble: 'DAA',
         Ticks: 4
