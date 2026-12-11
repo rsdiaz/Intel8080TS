@@ -471,6 +471,24 @@ main::after {
 #memory-panel {
   flex: 0 0 30%;
   min-height: 100px;
+  position: relative;
+}
+
+/* The panel height is a fraction of the viewport, so the last visible memory
+   row is usually cut mid-line. There is no CSS way to snap a percentage
+   height to whole 18px rows, so a short fade over the bottom edge hides the
+   half-row and reads as "scroll for more" instead of a broken cut. Disabled
+   on narrow screens, where all 16 rows fit without scrolling. */
+#memory-panel::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  bottom: 1px;
+  left: 1px;
+  height: 16px;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--cv-panel) 15%, transparent);
+  opacity: 0.9;
 }
 
 #memory-content {
@@ -689,6 +707,10 @@ body.loading select {
   #memory-content,
   #log-content {
     min-height: 160px;
+  }
+
+  #memory-panel::after {
+    display: none;
   }
 
   /* A 430 px caben los 16 bytes si se recorta el margen y se oculta el
