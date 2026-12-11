@@ -5,7 +5,9 @@ import { URL } from 'node:url'
 
 import { CaptureDevice } from './CaptureDevice'
 import { CpuDiagComputer } from './CpuDiagComputer'
+import { CpuEvent } from './core/Intel8080'
 import { disassembleOpcode } from './disassemble'
+import { executeObservedStep } from './observableStep'
 
 const PORT = 3000
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public')
@@ -110,10 +112,24 @@ function handleState() {
   return JSON.stringify(fullState())
 }
 
-function handleStep() {
+function handleStep(visual: boolean) {
   if (computer.cpu.halted) {
     return JSON.stringify({ error: 'CPU is halted' })
   }
+
+  if (visual) {
+    const before = fullState()
+    const events: CpuEvent[] = []
+    const result = executeObservedStep(computer.cpu, events)
+    return JSON.stringify({
+      disassembly: result.LastInstructionDisassembly,
+      ticks: result.LastInstructionTicks,
+      address: result.LastInstructionAddress,
+      state: fullState(),
+      visual: { before, events }
+    })
+  }
+
   const result = computer.cpu.executeNextInstruction()
   return JSON.stringify({
     disassembly: result.LastInstructionDisassembly,
@@ -316,9 +332,9 @@ const routes: Record<string, RouteHandler> = {
   'GET /api/memory': (url, _req, res) => json(res, handleMemory(url)),
   'GET /api/disasm': (url, _req, res) => json(res, handleDisasm(url)),
 
-  'POST /api/step': async (_url, _req, res) => {
+  'POST /api/step': async (url, _req, res) => {
     try {
-      json(res, handleStep())
+      json(res, handleStep(url.searchParams.get('visual') === '1'))
     } catch (e: any) {
       jsonError(res, 500, e.message)
     }
