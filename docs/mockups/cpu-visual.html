@@ -1,0 +1,798 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CPU visual — mockup</title>
+    <style>
+      /* ── Paleta: fósforo ámbar sobre cristal. Un solo acento cian para "lo que acaba de cambiar". ── */
+      @property --glow {
+        syntax: '<length>';
+        inherits: false;
+        initial-value: 0px;
+      }
+      @property --flow {
+        syntax: '<number>';
+        inherits: false;
+        initial-value: 0;
+      }
+
+      :root {
+        --bg: #07080a;
+        --panel: hsl(30 18% 9% / 0.92);
+        --ink: #ffb347;
+        --ink-dim: #b97a2a;
+        --ink-faint: #6d4416;
+        --hot: #7df9ff;
+        --ok: #3dff9e;
+        --warn: #ff6b5e;
+        --line: hsl(32 60% 46% / 0.22);
+        --mono:
+          ui-monospace, 'SF Mono', 'JetBrains Mono', 'IBM Plex Mono', Consolas,
+          monospace;
+        --radius: 3px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        height: 100%;
+      }
+
+      body {
+        margin: 0;
+        background:
+          radial-gradient(
+            120% 90% at 50% -20%,
+            hsl(28 55% 14%) 0%,
+            transparent 55%
+          ),
+          radial-gradient(
+            90% 70% at 50% 120%,
+            hsl(190 40% 10%) 0%,
+            transparent 60%
+          ),
+          var(--bg);
+        color: var(--ink);
+        font: 13px/1.55 var(--mono);
+        letter-spacing: 0.02em;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 22px;
+        overflow: hidden;
+      }
+
+      /* ── Rejilla de fósforo + scanlines: dos capas estáticas, sin blur. ── */
+      body::before {
+        content: '';
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 9;
+        background: repeating-linear-gradient(
+          to bottom,
+          hsl(0 0% 0% / 0.32) 0 1px,
+          transparent 1px 3px
+        );
+        mix-blend-mode: multiply;
+        opacity: 0.55;
+      }
+      body::after {
+        content: '';
+        position: fixed;
+        inset: -20%;
+        pointer-events: none;
+        z-index: 10;
+        background: radial-gradient(
+          closest-side,
+          transparent 55%,
+          hsl(0 0% 0% / 0.85) 100%
+        );
+      }
+
+      /* ── Bisel del monitor ── */
+      .crt {
+        position: relative;
+        width: 100%;
+        max-width: 1500px;
+        flex: 0 0 auto;
+        border-radius: 14px;
+        padding: 26px 26px 20px;
+        background: linear-gradient(
+          180deg,
+          hsl(34 14% 15%),
+          hsl(34 12% 8%) 40%,
+          hsl(34 10% 11%)
+        );
+        box-shadow:
+          inset 0 1px 0 hsl(34 30% 30% / 0.5),
+          inset 0 -1px 0 hsl(0 0% 0% / 0.8),
+          0 40px 90px -30px hsl(0 0% 0% / 0.9),
+          0 0 0 1px hsl(34 20% 22% / 0.6);
+      }
+
+      .screen {
+        position: relative;
+        border-radius: 8px;
+        background:
+          radial-gradient(
+            110% 80% at 50% 0%,
+            hsl(28 70% 10% / 0.9),
+            transparent 60%
+          ),
+          hsl(24 30% 5%);
+        box-shadow:
+          inset 0 0 90px hsl(28 90% 30% / 0.1),
+          inset 0 0 0 1px hsl(30 60% 40% / 0.18);
+        padding: 20px;
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        gap: 16px;
+        min-height: 0;
+      }
+
+      /* ── Cabecera ── */
+      header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 18px;
+        flex-wrap: wrap;
+        min-width: 0;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--line);
+      }
+      h1 {
+        margin: 0;
+        min-width: 0;
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--ink);
+        text-shadow:
+          0 0 14px hsl(32 100% 55% / 0.55),
+          0 0 34px hsl(24 100% 50% / 0.25);
+      }
+      h1 span {
+        color: var(--ink-faint);
+        letter-spacing: 0.12em;
+      }
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        font-size: 11px;
+        color: var(--ink-dim);
+        min-width: 0;
+      }
+      .meta b {
+        color: var(--hot);
+        font-weight: 600;
+        text-shadow: 0 0 10px hsl(190 100% 60% / 0.5);
+      }
+      .led {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--ok);
+        box-shadow: 0 0 10px var(--ok);
+        animation: breathe 3.2s ease-in-out infinite;
+      }
+      @keyframes breathe {
+        50% {
+          opacity: 0.35;
+        }
+      }
+
+      /* ── Retícula de tres columnas; se apila sola cuando no cabe. ── */
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.5fr) minmax(
+            0,
+            0.95fr
+          );
+        gap: 14px;
+        min-height: 0;
+      }
+
+      .panel {
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--panel);
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        position: relative;
+      }
+      .panel > h2 {
+        margin: 0;
+        padding: 7px 10px;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--ink-dim);
+        border-bottom: 1px solid var(--line);
+        background: hsl(30 30% 8% / 0.7);
+      }
+      .panel > h2 em {
+        color: var(--hot);
+        font-style: normal;
+      }
+
+      /* ── Listado de código ── */
+      .code {
+        padding: 8px 0;
+        overflow: hidden;
+      }
+      .line {
+        display: grid;
+        grid-template-columns: 46px 80px minmax(0, 1fr);
+        gap: 8px;
+        padding: 2px 10px;
+        color: var(--ink-dim);
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .line .addr {
+        color: var(--ink-dim);
+      }
+      .line .bytes {
+        color: var(--ink-dim);
+        letter-spacing: 0.08em;
+      }
+      .line .mnem {
+        color: var(--ink);
+      }
+      .line .mnem u {
+        text-decoration: none;
+        color: var(--hot);
+      }
+
+      .line.current {
+        background: linear-gradient(
+          90deg,
+          hsl(30 90% 45% / 0.2),
+          transparent 85%
+        );
+        box-shadow: inset 2px 0 0 var(--ink);
+        color: var(--ink);
+      }
+      .line.current .addr {
+        color: var(--ink);
+      }
+      .line.current .mnem {
+        text-shadow: 0 0 12px hsl(32 100% 60% / 0.6);
+      }
+      .line.past {
+        opacity: 0.45;
+      }
+
+      .caret {
+        display: inline-block;
+        width: 0.6em;
+        height: 1.05em;
+        vertical-align: -0.18em;
+        margin-left: 2px;
+        background: var(--ink);
+        animation: blink 1.05s steps(1) infinite;
+        box-shadow: 0 0 12px hsl(32 100% 60% / 0.7);
+      }
+      @keyframes blink {
+        50% {
+          opacity: 0;
+        }
+      }
+
+      /* ── Diagrama: SVG puro, sin canvas ni WebGL. ── */
+      .diagram {
+        flex: 1;
+        display: grid;
+        place-items: center;
+        padding: 6px;
+      }
+      svg {
+        width: 100%;
+        height: 100%;
+        max-height: 380px;
+        overflow: visible;
+      }
+
+      .wire {
+        fill: none;
+        stroke: hsl(32 70% 50% / 0.3);
+        stroke-width: 1.4;
+      }
+      .wire.hot {
+        stroke: var(--hot);
+        stroke-width: 2;
+        filter: drop-shadow(0 0 6px hsl(190 100% 65% / 0.9));
+        stroke-dasharray: 6 10;
+        animation: dash 1.1s linear infinite;
+      }
+      @keyframes dash {
+        to {
+          stroke-dashoffset: -32;
+        }
+      }
+
+      .box {
+        fill: hsl(30 22% 12%);
+        stroke: hsl(32 60% 48% / 0.45);
+        stroke-width: 1.2;
+        rx: 2;
+      }
+      .box.hot {
+        stroke: var(--hot);
+        fill: hsl(190 60% 12%);
+        filter: drop-shadow(0 0 10px hsl(190 100% 60% / 0.45));
+      }
+      .label {
+        fill: var(--ink-dim);
+        font: 600 8.5px var(--mono);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+      .value {
+        fill: var(--ink);
+        font: 600 13px var(--mono);
+        letter-spacing: 0.06em;
+      }
+      .value.hot {
+        fill: var(--hot);
+      }
+      .tiny {
+        fill: var(--ink-dim);
+        font: 7.5px var(--mono);
+        letter-spacing: 0.1em;
+      }
+
+      /* ── Pila ── */
+      .stack {
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .cell {
+        display: grid;
+        grid-template-columns: 58px 1fr 62px;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 8px;
+        border: 1px solid hsl(32 50% 45% / 0.16);
+        border-radius: 2px;
+        background: hsl(30 20% 10%);
+        font-size: 12px;
+      }
+      .cell .a {
+        color: var(--ink-dim);
+      }
+      .cell .b {
+        color: var(--ink);
+        letter-spacing: 0.18em;
+      }
+      .cell .t {
+        color: var(--ink-dim);
+        font-size: 10px;
+        text-align: right;
+      }
+
+      .cell.fresh {
+        border-color: var(--hot);
+        background: hsl(190 55% 12%);
+        box-shadow:
+          0 0 18px -4px hsl(190 100% 60% / 0.45),
+          inset 0 0 12px hsl(190 100% 60% / 0.12);
+      }
+      .cell.fresh .b {
+        color: var(--hot);
+        text-shadow: 0 0 10px hsl(190 100% 65% / 0.7);
+      }
+      .cell.fresh .t {
+        color: var(--hot);
+      }
+
+      .sp {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 4px;
+        padding: 6px 8px;
+        border-left: 2px solid var(--warn);
+        background: linear-gradient(90deg, hsl(4 80% 50% / 0.1), transparent);
+        font-size: 11px;
+      }
+      .sp b {
+        color: var(--warn);
+      }
+
+      .note {
+        margin-top: auto;
+        padding: 8px;
+        font-size: 10.5px;
+        line-height: 1.5;
+        color: var(--ink-dim);
+        border-top: 1px dashed hsl(32 50% 45% / 0.22);
+      }
+      .note b {
+        color: var(--ink);
+      }
+
+      /* ── Barra inferior: narración + controles ── */
+      .deck {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 16px;
+        align-items: center;
+        border-top: 1px solid var(--line);
+        padding-top: 12px;
+      }
+      .say {
+        font-size: 12px;
+        color: var(--ink-dim);
+      }
+      .say strong {
+        color: var(--ink);
+      }
+      .say .q {
+        color: var(--hot);
+      }
+
+      .controls {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      button {
+        font: 600 10.5px var(--mono);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink);
+        background: hsl(30 30% 11%);
+        border: 1px solid hsl(32 60% 48% / 0.4);
+        border-radius: 2px;
+        padding: 7px 11px;
+        cursor: pointer;
+        transition:
+          background 0.15s,
+          box-shadow 0.15s,
+          transform 0.08s;
+      }
+      button:hover {
+        background: hsl(30 55% 16%);
+        box-shadow: 0 0 16px -4px hsl(32 100% 55% / 0.6);
+      }
+      button:active {
+        transform: translateY(1px);
+      }
+      button.primary {
+        color: hsl(24 40% 6%);
+        background: linear-gradient(180deg, #ffc266, #e8952f);
+        border-color: #ffd08a;
+        text-shadow: none;
+      }
+      button.primary:hover {
+        box-shadow: 0 0 24px -4px hsl(32 100% 60% / 0.8);
+      }
+
+      .speed {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--ink-faint);
+        font-size: 10px;
+      }
+      input[type='range'] {
+        width: 84px;
+        accent-color: #e8952f;
+      }
+
+      .via {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        font-size: 10px;
+        color: var(--ink-faint);
+      }
+      .phase-dots {
+        display: flex;
+        gap: 5px;
+      }
+      .dot {
+        width: 16px;
+        height: 3px;
+        border-radius: 2px;
+        background: hsl(32 40% 30%);
+      }
+      .dot.on {
+        background: var(--hot);
+        box-shadow: 0 0 8px hsl(190 100% 60% / 0.8);
+      }
+
+      /* ── Responsive: el diagrama manda, el resto se apila. ── */
+      @container (max-width: 980px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 1020px) {
+        body {
+          overflow: auto;
+          padding: 12px;
+          align-items: stretch;
+          justify-content: flex-start;
+        }
+        .grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        header {
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+        h1 {
+          font-size: 13px;
+          letter-spacing: 0.16em;
+        }
+        .deck {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .controls {
+          flex-wrap: wrap;
+        }
+        .diagram svg {
+          max-height: 300px;
+        }
+      }
+
+      /* ── Quien pide menos movimiento ve lo mismo, quieto. ── */
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+        .wire.hot {
+          stroke-dasharray: none;
+        }
+        .caret {
+          opacity: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="crt">
+      <div class="screen">
+        <header>
+          <h1>INTEL 8080 <span>// CPU VISUAL</span></h1>
+          <div class="meta">
+            <span class="led" aria-hidden="true"></span>
+            <span>ROM <b>factorial.com</b></span>
+            <span>FASE <b id="phase">2 / 4</b></span>
+            <span>TICKS <b>17</b></span>
+          </div>
+        </header>
+
+        <div class="grid">
+          <!-- Código -->
+          <section class="panel">
+            <h2>Código <em>· 0x0107</em></h2>
+            <div class="code">
+              <div class="line past">
+                <span class="addr">0100</span><span class="bytes">31 00 F0</span
+                ><span class="mnem">LXI SP, #F000</span>
+              </div>
+              <div class="line past">
+                <span class="addr">0103</span><span class="bytes">3E 01</span
+                ><span class="mnem">MVI A, #01</span>
+              </div>
+              <div class="line past">
+                <span class="addr">0105</span><span class="bytes">06 05</span
+                ><span class="mnem">MVI B, #05</span>
+              </div>
+              <div class="line current">
+                <span class="addr">0107</span><span class="bytes">CD 11 01</span
+                ><span class="mnem"
+                  ><u>CALL</u> 0x0111<span class="caret"></span
+                ></span>
+              </div>
+              <div class="line">
+                <span class="addr">010A</span><span class="bytes">05</span
+                ><span class="mnem">DCR B</span>
+              </div>
+              <div class="line">
+                <span class="addr">010B</span><span class="bytes">C2 07 01</span
+                ><span class="mnem">JNZ 0x0107</span>
+              </div>
+              <div class="line">
+                <span class="addr">010E</span><span class="bytes">D3 01</span
+                ><span class="mnem">OUT 1</span>
+              </div>
+              <div class="line">
+                <span class="addr">0110</span><span class="bytes">76</span
+                ><span class="mnem">HLT</span>
+              </div>
+              <div class="line">
+                <span class="addr">0111</span><span class="bytes">4F</span
+                ><span class="mnem"
+                  >MOV C, A&nbsp;&nbsp;<span style="color: #6d4416"
+                    >← destino</span
+                  ></span
+                >
+              </div>
+              <div class="line">
+                <span class="addr">0112</span><span class="bytes">50</span
+                ><span class="mnem">MOV D, B</span>
+              </div>
+              <div class="line">
+                <span class="addr">0113</span><span class="bytes">3E 00</span
+                ><span class="mnem">MVI A, #00</span>
+              </div>
+              <div class="line">
+                <span class="addr">0115</span><span class="bytes">81</span
+                ><span class="mnem">ADD C</span>
+              </div>
+              <div class="line">
+                <span class="addr">0116</span><span class="bytes">15</span
+                ><span class="mnem">DCR D</span>
+              </div>
+              <div class="line">
+                <span class="addr">0117</span><span class="bytes">C2 15 01</span
+                ><span class="mnem">JNZ 0x0115</span>
+              </div>
+              <div class="line">
+                <span class="addr">011A</span><span class="bytes">C9</span
+                ><span class="mnem">RET</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Datapath -->
+          <section class="panel">
+            <h2>Flujo de datos</h2>
+            <div class="diagram">
+              <svg
+                viewBox="0 0 420 330"
+                role="img"
+                aria-label="Diagrama: el PC lee la instrucción, el bus lleva la dirección de retorno a la pila y el PC salta al destino"
+              >
+                <!-- Registros -->
+                <rect class="box" x="18" y="26" width="86" height="46" />
+                <text class="label" x="26" y="41">PC</text>
+                <text class="value hot" x="26" y="62">
+                  0111
+                  <tspan class="tiny" dx="6">→ 0111</tspan>
+                </text>
+
+                <rect class="box" x="18" y="96" width="86" height="46" />
+                <text class="label" x="26" y="111">SP</text>
+                <text class="value" x="26" y="132">EFFE</text>
+
+                <rect class="box" x="18" y="166" width="86" height="46" />
+                <text class="label" x="26" y="181">A</text>
+                <text class="value" x="26" y="202">01</text>
+
+                <rect class="box" x="18" y="236" width="86" height="46" />
+                <text class="label" x="26" y="251">B</text>
+                <text class="value" x="26" y="272">05</text>
+
+                <!-- Bus -->
+                <path class="wire hot" d="M104 49 H176" />
+                <path class="wire" d="M104 119 H148 V300 H176" />
+                <path class="wire" d="M104 189 H148 V300" />
+                <path class="wire" d="M104 259 H148 V300" />
+                <text class="tiny" x="112" y="42">dir 16</text>
+
+                <!-- Unidad de control -->
+                <rect class="box hot" x="176" y="26" width="74" height="46" />
+                <text class="label" x="184" y="41">CTRL</text>
+                <text class="tiny" x="184" y="58">CALL · 17t</text>
+
+                <!-- Bus interno -->
+                <rect class="box" x="176" y="96" width="74" height="46" />
+                <text class="label" x="184" y="111">BUS</text>
+                <text class="tiny" x="184" y="128">datos 8</text>
+
+                <!-- RAM -->
+                <rect class="box" x="286" y="26" width="116" height="256" />
+                <text class="label" x="294" y="41">RAM 64K</text>
+                <text class="tiny" x="294" y="60">0107 CD 11 01</text>
+                <text class="tiny" x="294" y="74">010A 05</text>
+                <text class="tiny" x="294" y="88">0110 76</text>
+                <text class="tiny" x="294" y="102">0111 4F</text>
+
+                <!-- Pila dentro de la misma RAM -->
+                <rect class="box hot" x="294" y="196" width="100" height="44" />
+                <text class="label" x="300" y="210">STACK</text>
+                <text class="value hot" x="300" y="230">0A 01</text>
+                <text class="tiny" x="294" y="168">◂ EFFE / EFFF</text>
+
+                <!-- Escrituras -->
+                <path class="wire hot" d="M250 119 H286" />
+                <text class="tiny" x="252" y="112">W EFFE</text>
+
+                <!-- Destino del salto -->
+                <path class="wire hot" d="M213 72 V96" />
+                <text class="tiny" x="218" y="88">salta</text>
+
+                <text class="tiny" x="18" y="312">
+                  sc 1975 · sin reloj simulado: 4 fases didácticas por
+                  instrucción
+                </text>
+              </svg>
+            </div>
+          </section>
+
+          <!-- Pila -->
+          <section class="panel">
+            <h2>Pila <em>· cerca de SP</em></h2>
+            <div class="stack">
+              <div class="cell">
+                <span class="a">EFFC</span><span class="b">00 00</span
+                ><span class="t">—</span>
+              </div>
+              <div class="cell fresh">
+                <span class="a">EFFE</span><span class="b">0A</span
+                ><span class="t">PCL</span>
+              </div>
+              <div class="cell fresh">
+                <span class="a">EFFF</span><span class="b">01</span
+                ><span class="t">PCH</span>
+              </div>
+              <div class="cell">
+                <span class="a">F000</span><span class="b">00</span
+                ><span class="t">fondo</span>
+              </div>
+              <div class="sp">
+                <span>SP</span><b>0xEFFE</b
+                ><span style="color: #6d4416">antes 0xF000</span>
+              </div>
+              <p class="note">
+                <b>0x010A</b> en little-endian. El byte bajo va primero, por eso
+                <b>0A 01</b> y no <b>01 0A</b>.
+              </p>
+            </div>
+          </section>
+        </div>
+
+        <div class="deck">
+          <div class="say">
+            <strong>Fase 2 de 4 · Escribir en la pila.</strong>
+            <span class="q">¿Por qué guarda 0x010A y no 0x0111?</span>
+            La dirección de retorno es la instrucción <em>siguiente</em> al
+            CALL.
+          </div>
+          <div class="controls">
+            <div class="via">
+              <span>FASE</span>
+              <span class="phase-dots"
+                ><i class="dot on"></i><i class="dot on"></i><i class="dot"></i
+                ><i class="dot"></i
+              ></span>
+            </div>
+            <button>Siguiente fase</button>
+            <button class="primary">Siguiente instrucción</button>
+            <div class="speed">
+              <span>×1</span
+              ><input
+                type="range"
+                min="1"
+                max="4"
+                value="1"
+                aria-label="Velocidad de la animación"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
