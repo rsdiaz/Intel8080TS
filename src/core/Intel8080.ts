@@ -78,6 +78,40 @@ type RegisterOrMemoryName = 'B' | 'C' | 'D' | 'E' | 'H' | 'L' | 'M' | 'A'
 type RegisterPairName = 'B' | 'D' | 'H' | 'SP'
 type RegisterPairStackName = 'B' | 'D' | 'H' | 'PSW'
 
+/**
+ * Acceso observable durante la ejecución de **una** instrucción.
+ *
+ * Solo se emite si hay un observador instalado con
+ * `setInstructionObserver`; sin observador la CPU no crea objetos ni
+ * arrays para registrar nada.
+ *
+ *  - `opcode-read` / `operand-read`: bytes que la CPU busca como parte de
+ *    la instrucción (el opcode y sus inmediatos/direcciones). `address` es
+ *    la dirección leída y `value` el byte.
+ *  - `stack-write` / `stack-read`: accesos a la pila. Además de `address` y
+ *    `value` llevan `stackPointer`, el valor de SP **justo después** de ese
+ *    acceso, para que quien dibuje el movimiento no tenga que deducirlo.
+ *  - `control-transfer`: la CPU deja de avanzar secuencialmente y salta de
+ *    `from` (dirección del opcode) a `to`. Cubre saltos, llamadas y
+ *    retornos.
+ */
+export type CpuEvent =
+  | { kind: 'opcode-read'; address: number; value: number }
+  | { kind: 'operand-read'; address: number; value: number }
+  | {
+      kind: 'stack-write'
+      address: number
+      value: number
+      stackPointer: number
+    }
+  | {
+      kind: 'stack-read'
+      address: number
+      value: number
+      stackPointer: number
+    }
+  | { kind: 'control-transfer'; from: number; to: number }
+
 export class Intel8080 {
   registers: Register
   flags: number
@@ -85,6 +119,7 @@ export class Intel8080 {
   interruptsEnabled = false
   bus!: Bus
   private debug: boolean
+  private instructionObserver: ((event: CpuEvent) => void) | null = null
 
   constructor(debug = false) {
     this.registers = new Register()
@@ -96,6 +131,18 @@ export class Intel8080 {
   /** Activa o desactiva la traza por stderr sin reconstruir la CPU (REPL y debugger web). */
   public setTracing(enabled: boolean) {
     this.debug = enabled
+  }
+
+  /**
+   * Instala (o retira, con `null`) el observador de accesos por
+   * instrucción. Lo usa el paso visual del debugger: se pone justo antes
+   * de ejecutar una instrucción y se retira en `finally`, para que un
+   * fallo no deje la captura enganchada en pasos posteriores.
+   *
+   * Sin observador, la CPU no paga nada más que la comprobación a `null`.
+   */
+  public setInstructionObserver(observer: ((event: CpuEvent) => void) | null) {
+    this.instructionObserver = observer
   }
 
   /**
@@ -330,9 +377,26 @@ export class Intel8080 {
     }
   }
 
-  private getNextByte() {
+  /**
+   * Lee el siguiente byte apuntado por PC y avanza el contador.
+   *
+   * `kind` distingue el byte de opcode de los operandos (inmediatos y
+   * direcciones). La distinción solo importa para el observador; sin él
+   * el camino es el de siempre: leer, incrementar y devolver.
+   */
+  private getNextByte(kind: 'opcode' | 'operand' = 'operand') {
     const nextByte = this.bus.readRam(this.registers.programCounter)
     this.registers.programCounter++
+
+    if (this.instructionObserver !== null) {
+      const address = (this.registers.programCounter - 1) & 0xffff
+      this.instructionObserver(
+        kind === 'opcode'
+          ? { kind: 'opcode-read', address, value: nextByte }
+          : { kind: 'operand-read', address, value: nextByte }
+      )
+    }
+
     return nextByte
   }
 
@@ -425,6 +489,16 @@ export class Intel8080 {
     return ((this.registers.H & 0xff) << 8) | (this.registers.L & 0xff)
   }
 
+  /**
+   * Escribe una palabra de 16 bits en la pila.
+   *
+   * El 8080 empuja el byte **alto** primero: SP decrementa y escribe el
+   * byte alto en SP-1; después repite con el bajo en SP-2. No es una
+   * decisión del emulador, es el orden del push del chip: el byte bajo
+   * queda en la dirección más baja y `readStackWord` puede leerlo primero
+   * al hacer RET. Invertirlo no coincidiría con el hardware y rompería
+   * cualquier programa que inspeccione la pila.
+   */
   private writeStackWord(value: number) {
     const value16Bit = value & 0xffff
     const highByte = (value16Bit >> 8) & 0xff
@@ -432,19 +506,61 @@ export class Intel8080 {
 
     this.registers.stackPointer = (this.registers.stackPointer - 1) & 0xffff
     this.bus.writeRam(highByte, this.registers.stackPointer)
+    this.emitStackWrite(
+      this.registers.stackPointer,
+      highByte,
+      this.registers.stackPointer
+    )
 
     this.registers.stackPointer = (this.registers.stackPointer - 1) & 0xffff
     this.bus.writeRam(lowByte, this.registers.stackPointer)
+    this.emitStackWrite(
+      this.registers.stackPointer,
+      lowByte,
+      this.registers.stackPointer
+    )
   }
 
   private readStackWord() {
-    const lowByte = this.bus.readRam(this.registers.stackPointer)
+    const lowAddress = this.registers.stackPointer
+    const lowByte = this.bus.readRam(lowAddress)
     this.registers.stackPointer = (this.registers.stackPointer + 1) & 0xffff
+    this.emitStackRead(lowAddress, lowByte, this.registers.stackPointer)
 
-    const highByte = this.bus.readRam(this.registers.stackPointer)
+    const highAddress = this.registers.stackPointer
+    const highByte = this.bus.readRam(highAddress)
     this.registers.stackPointer = (this.registers.stackPointer + 1) & 0xffff
+    this.emitStackRead(highAddress, highByte, this.registers.stackPointer)
 
     return ((highByte & 0xff) << 8) | (lowByte & 0xff)
+  }
+
+  private emitStackWrite(address: number, value: number, stackPointer: number) {
+    if (this.instructionObserver !== null) {
+      this.instructionObserver({
+        kind: 'stack-write',
+        address,
+        value,
+        stackPointer
+      })
+    }
+  }
+
+  private emitStackRead(address: number, value: number, stackPointer: number) {
+    if (this.instructionObserver !== null) {
+      this.instructionObserver({
+        kind: 'stack-read',
+        address,
+        value,
+        stackPointer
+      })
+    }
+  }
+
+  private emitControlTransfer(from: number, to: number) {
+    if (this.instructionObserver !== null) {
+      this.instructionObserver({ kind: 'control-transfer', from, to })
+    }
   }
 
   private executeTransferInstruction(opcode: number) {
@@ -716,10 +832,11 @@ export class Intel8080 {
     return null
   }
 
-  private executeControlFlowInstruction(opcode: number) {
+  private executeControlFlowInstruction(opcode: number, opcodeAddress: number) {
     if (opcode === 0xc3) {
       const address = this.getNextWord()
       this.registers.programCounter = address
+      this.emitControlTransfer(opcodeAddress, address)
       return {
         Disassemble: `JMP 0x${address.toString(16).toUpperCase().padStart(4, '0')}`,
         Ticks: 10
@@ -730,6 +847,7 @@ export class Intel8080 {
       const address = this.getNextWord()
       if (this.isFlagSet(Flag.Z)) {
         this.registers.programCounter = address
+        this.emitControlTransfer(opcodeAddress, address)
       }
       return {
         Disassemble: `JZ 0x${address.toString(16).toUpperCase().padStart(4, '0')}`,
@@ -741,6 +859,7 @@ export class Intel8080 {
       const address = this.getNextWord()
       if (!this.isFlagSet(Flag.Z)) {
         this.registers.programCounter = address
+        this.emitControlTransfer(opcodeAddress, address)
       }
       return {
         Disassemble: `JNZ 0x${address.toString(16).toUpperCase().padStart(4, '0')}`,
@@ -754,6 +873,7 @@ export class Intel8080 {
       const address = this.getNextWord()
       if (this.evaluateCondition(conditionCode)) {
         this.registers.programCounter = address
+        this.emitControlTransfer(opcodeAddress, address)
       }
       return {
         Disassemble: `${jumpMnemonics[conditionCode]} 0x${address.toString(16).toUpperCase().padStart(4, '0')}`,
@@ -804,12 +924,13 @@ export class Intel8080 {
     return null
   }
 
-  private executeSubroutineInstruction(opcode: number) {
+  private executeSubroutineInstruction(opcode: number, opcodeAddress: number) {
     if (opcode === 0xcd) {
       const targetAddress = this.getNextWord()
       const returnAddress = this.registers.programCounter
       this.writeStackWord(returnAddress)
       this.registers.programCounter = targetAddress
+      this.emitControlTransfer(opcodeAddress, targetAddress)
       return {
         Disassemble: `CALL 0x${targetAddress.toString(16).toUpperCase().padStart(4, '0')}`,
         Ticks: 17
@@ -819,6 +940,7 @@ export class Intel8080 {
     if (opcode === 0xc9) {
       const returnAddress = this.readStackWord()
       this.registers.programCounter = returnAddress
+      this.emitControlTransfer(opcodeAddress, returnAddress)
       return {
         Disassemble: 'RET',
         Ticks: 10
@@ -833,6 +955,7 @@ export class Intel8080 {
         const returnAddress = this.registers.programCounter
         this.writeStackWord(returnAddress)
         this.registers.programCounter = targetAddress
+        this.emitControlTransfer(opcodeAddress, targetAddress)
       }
       return {
         Disassemble: `${callMnemonics[conditionCode]} 0x${targetAddress.toString(16).toUpperCase().padStart(4, '0')}`,
@@ -855,6 +978,7 @@ export class Intel8080 {
       if (this.evaluateCondition(conditionCode)) {
         const returnAddress = this.readStackWord()
         this.registers.programCounter = returnAddress
+        this.emitControlTransfer(opcodeAddress, returnAddress)
       }
       return {
         Disassemble: returnMnemonics[conditionCode],
@@ -867,6 +991,7 @@ export class Intel8080 {
       const targetAddress = restartNumber * 8
       this.writeStackWord(this.registers.programCounter)
       this.registers.programCounter = targetAddress
+      this.emitControlTransfer(opcodeAddress, targetAddress)
       return {
         Disassemble: `RST ${restartNumber}`,
         Ticks: 11
@@ -954,7 +1079,10 @@ export class Intel8080 {
     return null
   }
 
-  private executeMemoryAndPairInstruction(opcode: number) {
+  private executeMemoryAndPairInstruction(
+    opcode: number,
+    opcodeAddress: number
+  ) {
     if ((opcode & 0xcf) === 0x03) {
       const pairIndex = (opcode >> 4) & 0x03
       const pairs: RegisterPairName[] = ['B', 'D', 'H', 'SP']
@@ -1036,6 +1164,7 @@ export class Intel8080 {
 
     if (opcode === 0xe9) {
       this.registers.programCounter = this.getHLAddress()
+      this.emitControlTransfer(opcodeAddress, this.registers.programCounter)
       return {
         Disassemble: 'PCHL',
         Ticks: 5
@@ -1307,11 +1436,11 @@ export class Intel8080 {
     const result =
       this.executeTransferInstruction(opcode) ??
       this.executeAluInstruction(opcode) ??
-      this.executeControlFlowInstruction(opcode) ??
+      this.executeControlFlowInstruction(opcode, opcodeAddress) ??
       this.executeStackInstruction(opcode) ??
-      this.executeSubroutineInstruction(opcode) ??
+      this.executeSubroutineInstruction(opcode, opcodeAddress) ??
       this.executeRotateInstruction(opcode) ??
-      this.executeMemoryAndPairInstruction(opcode) ??
+      this.executeMemoryAndPairInstruction(opcode, opcodeAddress) ??
       this.executeMiscInstruction(opcode)
 
     if (!result) {
@@ -1340,7 +1469,7 @@ export class Intel8080 {
    */
   public executeInstruction() {
     const opcodeAddress = this.registers.programCounter
-    const opcode = this.getNextByte()
+    const opcode = this.getNextByte('opcode')
     this.executeOpcode(opcode, opcodeAddress)
   }
 
@@ -1350,7 +1479,7 @@ export class Intel8080 {
    */
   public executeNextInstruction() {
     const opcodeAddress = this.registers.programCounter
-    const opcode = this.getNextByte()
+    const opcode = this.getNextByte('opcode')
     const result = this.executeOpcode(opcode, opcodeAddress)
 
     return {
