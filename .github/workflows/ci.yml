@@ -24,10 +24,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # La versión de pnpm sale de package.json#packageManager (11.3.0);
+      # no se pasa `version` aquí para evitar ERR_PNPM_BAD_PM_VERSION.
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 11.3.0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
