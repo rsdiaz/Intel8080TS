@@ -146,9 +146,34 @@ pnpm run cpudiag roms/TST8080.COM
 | `pnpm run lint:fix`                    | Aplica correcciones automáticas de ESLint.                                                                                             |
 | `pnpm run format`                      | Formatea con Prettier.                                                                                                                 |
 | `pnpm run format:check`                | Verifica formato sin escribir.                                                                                                         |
+| `pnpm run verify`                      | Gate completo del CI: typecheck + lint + format:check + tests.                                                                         |
 | `pnpm run compile-examples`            | Compila los ejemplos a `roms/examples/*.com`.                                                                                          |
 
 ---
+
+## CI
+
+Cada push a `master` y cada PR contra `master` ejecuta GitHub Actions
+(`.github/workflows/ci.yml`) en Ubuntu, con Node 22 y pnpm 11.3.0:
+
+1. `pnpm install --frozen-lockfile`
+2. `pnpm run verify` (typecheck + lint + `format:check` + tests)
+
+**Qué queda fuera:** la suite de conformidad no corre en CI porque los ROMs de
+diagnóstico (`8080PRE`, `CPUTEST`, `8080EXER`…) no se versionan por procedencia
+y licencia. Ese chequeo queda como comando manual:
+
+```bash
+pnpm run conformance          # ROMs cortos (~10 s)
+pnpm run conformance --long   # añade 8080EXER y 8080EXM (~6 min cada uno)
+```
+
+Para reproducir el CI en local:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm run verify
+```
 
 ## Web debugger
 

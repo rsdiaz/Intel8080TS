@@ -1,10 +1,10 @@
-import globals from "globals"
-import importPluginRaw from "eslint-plugin-import"
-import nPluginRaw from "eslint-plugin-n"
-import promisePluginRaw from "eslint-plugin-promise"
-import prettierPluginRaw from "eslint-plugin-prettier"
-import tsParserRaw from "@typescript-eslint/parser"
-import tsPluginRaw from "@typescript-eslint/eslint-plugin"
+import globals from 'globals'
+import importPluginRaw from 'eslint-plugin-import'
+import nPluginRaw from 'eslint-plugin-n'
+import promisePluginRaw from 'eslint-plugin-promise'
+import prettierPluginRaw from 'eslint-plugin-prettier'
+import tsParserRaw from '@typescript-eslint/parser'
+import tsPluginRaw from '@typescript-eslint/eslint-plugin'
 
 const importPlugin = importPluginRaw.default ?? importPluginRaw
 const nPlugin = nPluginRaw.default ?? nPluginRaw
@@ -16,51 +16,51 @@ const tsPlugin = tsPluginRaw.default ?? tsPluginRaw
 /** @type {import('eslint').Linter.Config[]} */
 export default [
   {
-    ignores: [".tmp-test/", "dist/", "coverage/"]
+    ignores: ['.tmp-test/', 'dist/', 'coverage/']
   },
   {
-    files: ["**/*.{ts,tsx,mts,cts}"],
+    files: ['**/*.{ts,tsx,mts,cts}'],
     languageOptions: {
       parser: tsParser,
       parserOptions: {
-        ecmaVersion: "latest",
-        sourceType: "module",
+        ecmaVersion: 'latest',
+        sourceType: 'module'
       },
-      globals: globals.node,
+      globals: globals.node
     },
     plugins: {
-      "@typescript-eslint": tsPlugin,
+      '@typescript-eslint': tsPlugin,
       import: importPlugin,
       n: nPlugin,
       promise: promisePlugin,
-      prettier: prettierPlugin,
+      prettier: prettierPlugin
     },
     settings: {
-      "import/resolver": {
-        node: true,
-      },
+      'import/resolver': {
+        node: true
+      }
     },
     rules: {
       ...(importPlugin.configs?.recommended?.rules ?? {}),
-      ...(nPlugin.configs?.["flat/recommended"]?.rules ?? {}),
+      ...(nPlugin.configs?.['flat/recommended']?.rules ?? {}),
       ...(promisePlugin.configs?.recommended?.rules ?? {}),
-      "@typescript-eslint/no-unused-vars": "warn",
-      "prettier/prettier": [
-        "error",
+      '@typescript-eslint/no-unused-vars': 'warn',
+      'prettier/prettier': [
+        'error',
         {
-          endOfLine: "auto",
+          endOfLine: 'auto',
           singleQuote: true,
           jsxSingleQuote: true,
           semi: false,
-          trailingComma: "none",
-        },
+          trailingComma: 'none'
+        }
       ],
-      "n/no-unsupported-features/es-syntax": "off",
-      "n/no-unsupported-features/node-builtins": "off",
-      "n/no-missing-import": "off",
-      "import/no-unresolved": "off",
-      "no-console": "warn",
-      "import/order": ["error", { "newlines-between": "always" }],
-    },
-  },
+      'n/no-unsupported-features/es-syntax': 'off',
+      'n/no-unsupported-features/node-builtins': 'off',
+      'n/no-missing-import': 'off',
+      'import/no-unresolved': 'off',
+      'no-console': 'warn',
+      'import/order': ['error', { 'newlines-between': 'always' }]
+    }
+  }
 ]
