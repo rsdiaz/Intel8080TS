@@ -154,8 +154,12 @@ main {
 }
 
 @keyframes reg-flash {
-  0% { color: #ffa657; }
-  100% { color: #e6edf3; }
+  0% {
+    color: #ffa657;
+  }
+  100% {
+    color: #e6edf3;
+  }
 }
 
 #flags-row {
