@@ -1181,8 +1181,7 @@
     const acChanged = before.A !== after.A
     const cyChanged = before.C !== after.C
     const isDaa = event.operation === 'DAA'
-    const isCompare =
-      event.operation === 'CMP' || event.operation === 'CPI'
+    const isCompare = event.operation === 'CMP' || event.operation === 'CPI'
     const sign = ALU_SIGNS[event.operation] || '+'
     const carryText = event.carryIn ? ' + 1 (CY)' : ''
 
@@ -1198,9 +1197,7 @@
     } else {
       aluExprEl.textContent = `${event.operation}  0x${hex8(
         event.left
-      )} ${sign} 0x${hex8(event.right)}${carryText} = 0x${hex8(
-        event.result
-      )}`
+      )} ${sign} 0x${hex8(event.right)}${carryText} = 0x${hex8(event.result)}`
     }
 
     aluOpEl.textContent = sign
@@ -1245,9 +1242,9 @@
         event.result
       )}). El nibble bajo no desbordó, así que AC queda a 0.`
     } else if (acChanged && after.A) {
-      aluNoteEl.textContent = `El nibble bajo desbordó: ${(
+      aluNoteEl.textContent = `El nibble bajo desbordó: ${
         event.left & 0x0f
-      )} + ${event.right & 0x0f}${
+      } + ${event.right & 0x0f}${
         event.carryIn ? ' + 1' : ''
       } = ${(event.left & 0x0f) + (event.right & 0x0f) + event.carryIn}. AC se activa; CY sigue a 0 porque el byte entero no desbordó.`
     } else if (!after.A && !after.C) {
