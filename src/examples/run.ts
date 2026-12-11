@@ -6,13 +6,15 @@ import runFactorial from './02-factorial'
 import runFibonacci from './03-fibonacci'
 import runMultiply from './04-multiply'
 import runStringPrint from './05-string-print'
+import runAluFlags from './06-alu-flags'
 
 const runners: Record<string, (opts: { trace: boolean }) => void> = {
   hello: runHello,
   factorial: runFactorial,
   fibonacci: runFibonacci,
   multiply: runMultiply,
-  'string-print': runStringPrint
+  'string-print': runStringPrint,
+  'alu-flags': runAluFlags
 }
 
 const printUsage = () => {

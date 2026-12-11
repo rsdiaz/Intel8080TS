@@ -18,12 +18,12 @@ Este repo existe para **enseñar cómo funciona un 8080**, no para ganar benchma
 
 - Single-package TypeScript project (no monorepo/workspaces).
 - Package manager is `pnpm` 11.3.0 (`packageManager` field). `pnpm-lock.yaml` usa `lockfileVersion: '9.0'`, que es el formato del lockfile, no la versión de pnpm.
-- Tests live under `test/` and use `node:test`: 68 llamadas a `test()` en 18 archivos. Run with `pnpm test`.
+- Tests live under `test/` and use `node:test`: 81 llamadas a `test()` en 19 archivos. Run with `pnpm test`.
 
 ## High-value commands
 
 - Dev run (menú): `pnpm run dev` (runs `nodemon --exec ts-node src/index.ts`). Solo imprime el menú de scripts; no ejecuta ejemplos ni produce salida `A`/`B`.
-- Ejemplos: `pnpm run example` lista `hello`, `factorial`, `fibonacci`, `multiply` y `string-print`; `pnpm run example <nombre> [--trace]` ejecuta uno válido (`--trace` escribe la traza a stderr).
+- Ejemplos: `pnpm run example` lista `hello`, `factorial`, `fibonacci`, `multiply`, `string-print` y `alu-flags`; `pnpm run example <nombre> [--trace]` ejecuta uno válido (`--trace` escribe la traza a stderr).
 - REPL: `pnpm run repl [rom.COM] [--trace]` abre el debugger interactivo; la ROM opcional se carga en `0x0100`; `--trace` escribe la traza a stderr y `trace on|off` la alterna en caliente.
 - One-off run without watcher: `pnpm exec ts-node src/index.ts` (sigue mostrando solo el menú).
 - Typecheck: `pnpm run typecheck` (or `pnpm exec tsc --noEmit`).
@@ -37,7 +37,7 @@ Este repo existe para **enseñar cómo funciona un 8080**, no para ganar benchma
 ## Architecture map
 
 - Main executable entrypoint is `src/index.ts`; only prints the available-scripts menu.
-- `src/examples/`: `data.ts` defines the example bytes; `run.ts` is the `pnpm run example` runner (lists/validates names and forwards `--trace`); `01-hello.ts` … `05-string-print.ts` implement each example.
+- `src/examples/`: `data.ts` defines the example bytes; `run.ts` is the `pnpm run example` runner (lists/validates names and forwards `--trace`); `01-hello.ts` … `06-alu-flags.ts` implement each example.
 - `src/repl.ts`: interactive REPL/debugger (`pnpm run repl`); optional ROM loaded at `0x0100`.
 - `src/cpudiag.ts`: CLI entrypoint for `pnpm run cpudiag`; optional ROM path, defaults to `roms/CPUDIAG.COM`.
 - `src/disassemble.ts`: standalone disassembler (`disassembleOpcode`) used by the web debugger and tests.

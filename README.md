@@ -39,8 +39,8 @@ El objetivo no es ser el emulador más rápido del mundo, sino el más **legible
 - **Bus de I/O** con dispositivos conectables a puertos individuales.
 - **Carga de binarios `.COM`** desde disco con `loadProgramFromFile`.
 - **Stub CP/M BDOS** (funciones 2 y 9) para correr ROMs de diagnóstico estándar.
-- **Suite de 68 tests** unitarios e integración (`node:test`, sin dependencias) en 18 archivos.
-- **Ejemplos ejecutables** (`hello`, `factorial`, `fibonacci`, `multiply`, `string-print`) y **REPL** interactivo para depurar paso a paso.
+- **Suite de 81 tests** unitarios e integración (`node:test`, sin dependencias) en 19 archivos.
+- **Ejemplos ejecutables** (`hello`, `factorial`, `fibonacci`, `multiply`, `string-print`, `alu-flags`) y **REPL** interactivo para depurar paso a paso.
 - **Disassembler básico** integrado: cada instrucción ejecutada devuelve su mnemónico.
 - **Web debugger interactivo** con panel de registros, disassembly, memoria, breakpoints y log de salida.
 - **Sin dependencias en runtime**: solo `node:fs`, `node:process` y `Uint8Array`.
@@ -75,7 +75,7 @@ pnpm run dev
 Para ejecutar un ejemplo real:
 
 ```bash
-# Sin nombre: lista hello, factorial, fibonacci, multiply y string-print
+# Sin nombre: lista hello, factorial, fibonacci, multiply, string-print y alu-flags
 pnpm run example
 
 # hello carga 9 bytes en 0x0100: MVI A,'A' ; OUT 1 ; MVI A,'B' ; OUT 1 ; HLT
@@ -100,7 +100,7 @@ Salida:
 Hello, 8080!
 ```
 
-Los nombres válidos son exactamente `hello`, `factorial`, `fibonacci`, `multiply` y `string-print`; un nombre desconocido imprime el uso y termina con código 1.
+Los nombres válidos son exactamente `hello`, `factorial`, `fibonacci`, `multiply`, `string-print` y `alu-flags`; un nombre desconocido imprime el uso y termina con código 1.
 
 `--trace` está soportado por `example`, `cpudiag` y `repl`, y envía la traza de instrucciones a **stderr**:
 
@@ -138,7 +138,7 @@ pnpm run cpudiag roms/TST8080.COM
 | `pnpm test`                            | Compila `tsconfig.test.json` a `.tmp-test/` y ejecuta la suite con `node --test`.                                                      |
 | `pnpm run dev`                         | Ejecuta `src/index.ts` con `nodemon`; solo imprime el menú de scripts disponibles.                                                      |
 | `pnpm run cpudiag [rom.COM] [--trace]` | Corre un ROM de diagnóstico (por defecto `roms/CPUDIAG.COM`); `--trace` escribe la traza en stderr.                                    |
-| `pnpm run example [nombre] [--trace]`  | Lista los ejemplos o ejecuta uno válido (`hello`, `factorial`, `fibonacci`, `multiply`, `string-print`); `--trace` va a stderr.        |
+| `pnpm run example [nombre] [--trace]`  | Lista los ejemplos o ejecuta uno válido (`hello`, `factorial`, `fibonacci`, `multiply`, `string-print`, `alu-flags`); `--trace` va a stderr. |
 | `pnpm run repl [rom.COM] [--trace]`    | Abre el REPL interactivo; la ROM opcional se carga en `0x0100`; `--trace` escribe la traza en stderr y `trace on|off` la alterna.        |
 | `pnpm run web`                         | Inicia el debugger web en `http://localhost:3000`.                                                                                     |
 | `pnpm run typecheck`                   | Verifica tipos con `tsc --noEmit`.                                                                                                     |
@@ -224,13 +224,14 @@ graph TD
 | Archivo                  | Descripción                                                                                                                     |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
 | `index.ts`               | Entry point de `pnpm run dev`: imprime el menú de scripts; **no ejecuta ningún programa**.                                      |
-| `examples/data.ts`       | Definiciones de los 5 ejemplos: nombre, descripción y bytes.                                                                    |
+| `examples/data.ts`       | Definiciones de los 6 ejemplos: nombre, descripción y bytes.                                                                    |
 | `examples/run.ts`        | Runner de `pnpm run example`: sin nombre lista los ejemplos, valida el nombre y propaga `--trace`.                              |
 | `examples/01-hello.ts`   | `hello`: imprime `AB` por el puerto `0x01`.                                                                                     |
 | `examples/02-factorial.ts` | `factorial`: calcula 5! con `CALL`/`RET` y `DCR`/`JNZ`.                                                                        |
 | `examples/03-fibonacci.ts` | `fibonacci`: guarda 10 números de Fibonacci en memoria.                                                                        |
 | `examples/04-multiply.ts`  | `multiply`: multiplica 7 × 6 usando una subrutina.                                                                             |
 | `examples/05-string-print.ts` | `string-print`: imprime una cadena `$`-terminada con un bucle `CMP`.                                                        |
+| `examples/06-alu-flags.ts` | `alu-flags`: muestra por qué AC (acarreo del nibble) y CY (acarreo del byte) no son lo mismo, con `ADD`/`ADI`/`DAA`.        |
 | `ExampleComputer.ts`     | Conecta `ConsoleDevice` al puerto `0x01`.                                                                                       |
 | `ConsoleDevice.ts`       | Device que imprime caracteres en `stdout`.                                                                                      |
 | `CpuDiagComputer.ts`     | Harness de diagnóstico: `OUT 0` en `0x0000`, trampolín BDOS (`OUT 1 ; RET`) en `0x0005`; `runDiagnostic` carga la ROM en `0x0100` con `SP=0xF000`. |
@@ -238,7 +239,7 @@ graph TD
 | `cpudiag.ts`             | CLI `pnpm run cpudiag`: ROM opcional; sin argumento usa `roms/CPUDIAG.COM`; `--trace` escribe en stderr.                       |
 | `repl.ts`                | REPL `pnpm run repl`: ROM opcional cargada en `0x0100`; comandos `step`, `run`, breakpoints, `regs`, `mem`, `disasm`, `trace on|off`. |
 
-Los únicos nombres válidos para `pnpm run example` son `hello`, `factorial`, `fibonacci`, `multiply` y `string-print`.
+Los únicos nombres válidos para `pnpm run example` son `hello`, `factorial`, `fibonacci`, `multiply`, `string-print` y `alu-flags`.
 
 ### Flujo de ejecución
 
@@ -523,11 +524,12 @@ La suite usa `node:test` (incluido en Node.js, sin dependencias). Se compila a `
 pnpm test
 ```
 
-Cobertura actual: **68 tests** (68 llamadas a `test()`) distribuidos en **18 archivos**:
+Cobertura actual: **81 tests** (81 llamadas a `test()`) distribuidos en **19 archivos**:
 
 | Archivo                                | Foco                                            |
 | -------------------------------------- | ----------------------------------------------- |
 | `alu-instructions.test.ts`             | ADD/ADC/SUB/SBB/lógicas e INR/DCR.              |
+| `alu-events.test.ts`                   | Eventos `alu` observables y ejemplo `alu-flags`. |
 | `extended-alu-instructions.test.ts`    | Inmediatos (ADI/SUI/ANI/...).                   |
 | `alu-program.integration.test.ts`      | Programa ALU completo.                          |
 | `transfer-instructions.test.ts`        | MOV/MVI/LXI.                                    |
