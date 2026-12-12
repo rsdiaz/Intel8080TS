@@ -293,9 +293,9 @@ function handleRoms() {
   try {
     const files = fs.readdirSync(ROM_DIR)
     for (const file of files.sort()) {
-      if (file.endsWith('.com')) {
+      if (/\.(com|bin|rom)$/i.test(file)) {
         entries.push({
-          name: file.replace(/\.com$/, ''),
+          name: file.replace(/\.(com|bin|rom)$/i, ''),
           path: path.relative(process.cwd(), path.join(ROM_DIR, file))
         })
       }

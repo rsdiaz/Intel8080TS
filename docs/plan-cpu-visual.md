@@ -1,5 +1,18 @@
 # CPU visual — plan de implementación
 
+## Estado: completado
+
+Este plan está implementado y superado. Se conserva como documento histórico: describe el diseño original, no trabajo pendiente. Qué lo cumplió:
+
+| Punto | PR | Qué entregó |
+| ----- | -- | ----------- |
+| PR 0 — Prototipo visual | #7 | Plan y prototipo `docs/mockups/cpu-visual.html`. |
+| PR 1 — Paso observable | #8 | `CpuEvent`, `executeObservedStep` y `POST /api/step?visual=1`. |
+| PR 2 — CPU visual + lección | #9 | Vista CPU visual y lección `CALL`/`RET` con `factorial.com`. |
+| PR 3 — ALU y flags | #10 | Lección `ALU y flags` con `alu-flags.com`. |
+
+Después del MVP llegaron la lección de E/S con `hello.com` (#14), la unificación visual del debugger con la piel ámbar (#12) y el arreglo de la traza del REPL (#13). El resto de «Después del MVP» (MOV, retos por estado final, ensamblador, replay general, multiusuario) sigue sin hacer.
+
 ## Objetivo
 
 Añadir al debugger de Intel8080TS un modo que permita **predecir, ver y explicar** cómo una instrucción mueve datos. La CPU existente es la única fuente de verdad; el navegador explica su ejecución, no la reimplementa. Dirigido a quien está aprendiendo ensamblador y arquitectura, no a quien necesita un analizador eléctrico del 8080.
@@ -40,7 +53,7 @@ Añadir al debugger de Intel8080TS un modo que permita **predecir, ver y explica
 - Regresión del debugger original: cargar, Step, Run, breakpoints y Reset; REPL/`--trace` sin cambios. En CPU visual: inicio repetible, pausa que no avanza, clics rápidos sin pasos duplicados, reinicio a mitad de fase, HALT y errores visibles, teclado y movimiento reducido. Capturas en escritorio/móvil y prueba en el portal desde el navegador del usuario; HTTP 200 solo no cuenta como QA visual.
 - Aceptación didáctica: sin leer el core, una persona puede contestar **qué dirección guarda CALL, dónde quedan los bytes y por qué RET vuelve a 0x010A**, tras una sesión de unos cinco minutos.
 
-**Punto de partida revisado:** `master` en `cf54bd5`. `src/server.ts` ya sirve el debugger, `public/` aloja la interfaz y `executeNextInstruction()` ya devuelve dirección, desensamblado y ticks; no devuelve acciones internas. Este documento propone trabajo, no afirma que esté implementado.
+**Punto de partida revisado:** `master` en `cf54bd5`. `src/server.ts` ya sirve el debugger, `public/` aloja la interfaz y `executeNextInstruction()` ya devuelve dirección, desensamblado y ticks; no devuelve acciones internas. Este documento describió el trabajo propuesto sobre ese punto de partida; el bloque «Estado: completado» de arriba indica qué PR cumplió cada punto y qué llegó después.
 
 ## Dirección visual
 

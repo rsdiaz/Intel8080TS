@@ -18,7 +18,7 @@ Este repo existe para **enseñar cómo funciona un 8080**, no para ganar benchma
 
 - Single-package TypeScript project (no monorepo/workspaces).
 - Package manager is `pnpm` 11.3.0 (`packageManager` field). `pnpm-lock.yaml` usa `lockfileVersion: '9.0'`, que es el formato del lockfile, no la versión de pnpm.
-- Tests live under `test/` and use `node:test`: 81 llamadas a `test()` en 19 archivos. Run with `pnpm test`.
+- Tests live under `test/` and use `node:test`: 86 llamadas a `test()` en 22 archivos. Run with `pnpm test`.
 
 ## High-value commands
 
@@ -54,6 +54,13 @@ Este repo existe para **enseñar cómo funciona un 8080**, no para ganar benchma
   - `Bus.ts` RAM/device routing.
   - `Memory.ts` 64KB RAM model.
   - `Computer.ts` composition root for CPU + bus + memory. Provides `loadProgram`, `loadProgramFromFile`, `setStackPointer`, `setProgramCounter`, `executeProgram`.
+
+## Contrato de eventos (CPU visual)
+
+- La CPU emite `CpuEvent` solo durante un **paso observable**: `executeObservedStep` (`src/observableStep.ts`) instala el observador, ejecuta una instrucción y lo retira en `finally`. **Sin observador no se crea nada** (ni objetos ni arrays); el camino masivo `executeInstruction()` no paga captura.
+- Siete tipos: `opcode-read` y `operand-read` (bytes que la CPU busca), `stack-write` y `stack-read` (llevan `stackPointer` justo después del acceso), `control-transfer` (`from` → `to`), `alu` (`operation`, `left`, `right`, `carryIn`, `result`) y `io-write` (`port`, `value`, solo si el bus aceptó la escritura).
+- **Los flags no viajan en el evento a propósito.** El estado real antes y después ya se envía aparte (`visual.before` + `state`); copiarlos en `alu` crearía dos fuentes que podrían desincronizarse. Quien dibuja lee los flags del estado, no los recalcula.
+- El paso visual vive en `src/observableStep.ts` y se expone en `POST /api/step?visual=1`, que devuelve `visual: { before, events }`. El navegador reproduce esos eventos; no reejecuta ni simula instrucciones en JS.
 
 ## Opcode coverage
 
