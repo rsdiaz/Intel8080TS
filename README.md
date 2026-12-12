@@ -2,7 +2,7 @@
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Tests](https://img.shields.io/badge/tests-68%2F68-brightgreen)](#tests)
+[![Tests](https://img.shields.io/badge/tests-86%2F86-brightgreen)](#tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![pnpm](https://img.shields.io/badge/pnpm-11.3.0-F69220?logo=pnpm&logoColor=white)](https://pnpm.io/)
 
@@ -18,6 +18,7 @@ El objetivo no es ser el emulador más rápido del mundo, sino el más **legible
 - [Inicio rápido](#inicio-rápido)
 - [Scripts disponibles](#scripts-disponibles)
 - [Web debugger](#web-debugger)
+- [API HTTP](#api-http)
 - [Arquitectura](#arquitectura)
 - [Cómo leer este emulador](#cómo-leer-este-emulador)
 - [Decodificación por patrones de bits](#decodificación-por-patrones-de-bits)
@@ -39,7 +40,7 @@ El objetivo no es ser el emulador más rápido del mundo, sino el más **legible
 - **Bus de I/O** con dispositivos conectables a puertos individuales.
 - **Carga de binarios `.COM`** desde disco con `loadProgramFromFile`.
 - **Stub CP/M BDOS** (funciones 2 y 9) para correr ROMs de diagnóstico estándar.
-- **Suite de 81 tests** unitarios e integración (`node:test`, sin dependencias) en 19 archivos.
+- **Suite de 86 tests** unitarios e integración (`node:test`, sin dependencias) en 22 archivos.
 - **Ejemplos ejecutables** (`hello`, `factorial`, `fibonacci`, `multiply`, `string-print`, `alu-flags`) y **REPL** interactivo para depurar paso a paso.
 - **Disassembler básico** integrado: cada instrucción ejecutada devuelve su mnemónico.
 - **Web debugger interactivo** con panel de registros, disassembly, memoria, breakpoints y log de salida.
@@ -192,15 +193,20 @@ Características:
 - Carga rápida de ROMs de diagnóstico y ejemplos desde un dropdown.
 - Atajos de teclado: `S` (step), `R` (run), `Esc` (stop), `Backspace` (reset).
 
-### CPU visual: la lección de cinco minutos
+### CPU visual: tres lecciones de cinco minutos
 
 La vista **CPU visual** explica, fase a fase, cómo una instrucción mueve datos. No reimplementa la CPU en el navegador: reproduce los accesos que el servidor ya capturó con `POST /api/step?visual=1`.
 
 1. Arranca `pnpm run web` y abre `http://localhost:3000`.
-2. Pulsa **CPU visual** en la barra superior y luego **Cargar lección**.
-3. En `0x0107` hay un `CALL 0x0111`. Antes de ejecutarlo, predice qué dirección se guarda en la pila.
-4. Avanza las fases: búsqueda de los 3 bytes, escritura del byte alto en `0xEFFF`, escritura del bajo en `0xEFFE` y salto a `0x0111`.
-5. Sigue con **Siguiente instrucción** hasta el `RET` de `0x011A`. Al ejecutarlo, `SP` vuelve a `0xF000` y los bytes `0A 01` siguen en `0xEFFE`/`0xEFFF`: la pila no se borra, solo se mueve el puntero.
+2. Pulsa **CPU visual** en la barra superior.
+3. Elige la lección en el selector **Lección** y pulsa **Cargar lección**. Cada lección trae su propia ROM (`factorial.com`, `alu-flags.com` o `hello.com`), cargada en `0x0100`; cambiar de lección descarta el programa anterior.
+4. Avanza con **Siguiente instrucción** y recorre el relato de cada paso con **Siguiente fase**.
+
+**CALL y RET — ¿adónde vuelve RET?** (`factorial.com`). En `0x0107` hay un `CALL 0x0111`; la lección pide predecir qué dirección se guarda en la pila antes de ejecutarlo. Las fases muestran la búsqueda de los 3 bytes, la escritura del byte alto en `0xEFFF`, la del bajo en `0xEFFE` y el salto a `0x0111`. Siguiendo hasta el `RET` de `0x011A`, `SP` vuelve a `0xF000` mientras los bytes `0A 01` siguen en `0xEFFE`/`0xEFFF`: la pila no se borra, solo se mueve el puntero.
+
+**ALU y flags — dos acarreos** (`alu-flags.com`). Recorre `ADD`, `ADI` y `DAA` con la tarjeta de la ALU delante: `0x0F + 0x01` desborda el nibble bajo (AC=1, CY=0), `0x80 + 0x80` desborda el byte (CY=1, AC=0) y `DAA` corrige `0x11` a `0x17` usando los flags reales. Es la misma secuencia que imprime `pnpm run example alu-flags`.
+
+**OUT y E/S — de dónde sale la A** (`hello.com`). `MVI` carga un byte en `A`, `OUT 1` lo entrega al puerto y `HLT` detiene la CPU. La lección cierra con la idea incómoda: la CPU nunca imprimió `AB`; escribió `0x41` y `0x42` en un puerto y el dispositivo los convirtió en texto.
 
 Controles: **Siguiente instrucción**, **Siguiente fase**, **Reproducir/Pausar** con velocidad ×1/×2/×4 y **Reiniciar lección**. Con `prefers-reduced-motion` no hay animaciones, pero todos los datos y textos siguen visibles.
 
@@ -211,6 +217,26 @@ Los ejemplos se compilan a binarios `.com` con:
 ```bash
 pnpm run compile-examples
 ```
+
+---
+
+## API HTTP
+
+`pnpm run web` sirve el debugger y una API JSON sobre una **única sesión de CPU** compartida: usa una pestaña a la vez. Las direcciones que viajan por query (`addr`, `programCounter`, `stackPointer`) se interpretan en hexadecimal (`0x0100` o `0100`); `/api/breakpoint` recibe `address` numérica en el JSON.
+
+| Método | Ruta               | Parámetros                                                         | Para qué sirve                                                                 |
+| ------ | ------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `GET`  | `/api/state`       | —                                                                  | Registros, flags, breakpoints y salida de consola/BDOS de la sesión.           |
+| `GET`  | `/api/breakpoints` | —                                                                  | Lista ordenada de breakpoints activos.                                         |
+| `GET`  | `/api/roms`        | —                                                                  | Ficheros `.com` de `roms/` con nombre y ruta relativa (el filtro distingue mayúsculas: los `.COM` no aparecen). |
+| `GET`  | `/api/examples`    | —                                                                  | Ejemplos compilados de `roms/examples/`.                                       |
+| `GET`  | `/api/memory`      | `addr` (def. `0x0000`), `count` (def. 256, máx. 4096)               | Bytes de RAM desde `addr`.                                                     |
+| `GET`  | `/api/disasm`      | `addr` (def. `0x0100` con programa cargado), `count` (def. 20, máx. 256) | Desensambla `count` instrucciones desde `addr`.                            |
+| `POST` | `/api/step`        | `visual=1` (opcional)                                              | Ejecuta una instrucción; con `visual=1` añade `visual: { before, events }`.     |
+| `POST` | `/api/run`         | JSON `{ maxInstructions }` (def. 100000)                           | Corre hasta `HLT`, el tope o un breakpoint.                                    |
+| `POST` | `/api/reset`       | JSON `{ programCounter, stackPointer }` (hex)                      | Reinicia registros, flags y salida; no borra la RAM.                           |
+| `POST` | `/api/load`        | `addr` (def. `0x0100`) + JSON `{ path }` o cuerpo binario          | Carga un programa y deja `SP=0xF000`.                                          |
+| `POST` | `/api/breakpoint`  | JSON `{ action, address }`: `set`, `remove` o `clear`              | Añade, quita o limpia breakpoints.                                             |
 
 ---
 
@@ -263,6 +289,12 @@ graph TD
 | `DiagnosticDevice.ts`    | E/S del harness de tests: `OUT 0` = stop, `OUT 1` = BDOS (funciones 2 y 9), `IN` = 0x00.                                          |
 | `cpudiag.ts`             | CLI `pnpm run cpudiag`: ROM opcional; sin argumento usa `roms/CPUDIAG.COM`; `--trace` escribe en stderr.                       |
 | `repl.ts`                | REPL `pnpm run repl`: ROM opcional cargada en `0x0100`; comandos `step`, `run`, breakpoints, `regs`, `mem`, `disasm`, `trace on|off`. |
+| `server.ts`              | Servidor HTTP (`node:http`, sin dependencias): sirve `public/` y la [API HTTP](#api-http) sobre una única CPU compartida.            |
+| `observableStep.ts`      | Paso observable opt-in (`executeObservedStep`): instala el observador, ejecuta una instrucción y lo retira en `finally`. Lo usan el debugger y el ejemplo `alu-flags`. |
+| `CaptureDevice.ts`       | Device que acumula en `output` los bytes escritos; captura la salida de consola y BDOS.                                          |
+| `disassemble.ts`         | Desensamblador (`disassembleOpcode`) que usan el debugger web y los tests.                                                        |
+
+El frontend vive en `public/`: `index.html`, `style.css` y `app.js` forman el debugger; `cpu-visual.css` y `cpu-visual.js` añaden la vista CPU visual, que reproduce los eventos capturados por el servidor sin framework ni build.
 
 Los únicos nombres válidos para `pnpm run example` son `hello`, `factorial`, `fibonacci`, `multiply`, `string-print` y `alu-flags`.
 
@@ -549,12 +581,15 @@ La suite usa `node:test` (incluido en Node.js, sin dependencias). Se compila a `
 pnpm test
 ```
 
-Cobertura actual: **81 tests** (81 llamadas a `test()`) distribuidos en **19 archivos**:
+Cobertura actual: **86 tests** (86 llamadas a `test()`) distribuidos en **22 archivos**:
 
 | Archivo                                | Foco                                            |
 | -------------------------------------- | ----------------------------------------------- |
 | `alu-instructions.test.ts`             | ADD/ADC/SUB/SBB/lógicas e INR/DCR.              |
 | `alu-events.test.ts`                   | Eventos `alu` observables y ejemplo `alu-flags`. |
+| `observable-step.test.ts`              | Contrato de `executeObservedStep`: orden de CALL/RET y fallo que no contamina el paso siguiente. |
+| `io-events.test.ts`                    | Eventos `io-write` de OUT y salida de `hello`.  |
+| `tracing.test.ts`                      | `setTracing` escribe o silencia la traza por stderr. |
 | `extended-alu-instructions.test.ts`    | Inmediatos (ADI/SUI/ANI/...).                   |
 | `alu-program.integration.test.ts`      | Programa ALU completo.                          |
 | `transfer-instructions.test.ts`        | MOV/MVI/LXI.                                    |
