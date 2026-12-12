@@ -19,30 +19,50 @@ header {
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border: 1px solid #30363d;
+  border: 1px solid var(--cv-line);
   border-radius: 4px;
-  background: #161b22;
+  background: hsl(30 18% 7% / 0.72);
 }
 
+/* Same instrument language as the panels: amber ink on warm glass. The
+   1px transparent border plus 3px/10px padding keeps the 22px tab height
+   of the old skin, so the shared header never shifts. */
 .view-tab {
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: #8b949e;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: var(--cv-panel);
+  color: var(--cv-ink-dim);
   font: inherit;
   font-size: 12px;
-  padding: 4px 11px;
+  padding: 3px 10px;
   cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
 }
 
 .view-tab:hover {
-  color: #e6edf3;
+  background: hsl(30 55% 16%);
+  color: var(--cv-ink);
 }
 
+.view-tab:focus-visible {
+  outline: 2px solid var(--cv-hot);
+  outline-offset: 2px;
+}
+
+/* The active tab is the one lit valve: dark ink on the amber gradient, well
+   past AA (12.7:1) and impossible to confuse with the inert one. */
 .view-tab.is-active {
-  background: #21262d;
-  color: #e6edf3;
-  box-shadow: inset 0 0 0 1px #30363d;
+  border-color: #ffd08a;
+  background: linear-gradient(180deg, #ffc266, #e8952f);
+  color: hsl(24 40% 6%);
+  box-shadow: 0 0 18px -6px hsl(32 100% 60% / 0.8);
+}
+
+.view-tab.is-active:hover {
+  color: hsl(24 40% 6%);
 }
 
 body.visual-mode #toolbar {
@@ -63,20 +83,6 @@ body.visual-mode header > h1 {
 #visual-view {
   display: flex;
   flex-direction: column;
-  --cv-bg: #07080a;
-  --cv-panel: hsl(30 18% 9% / 0.94);
-  --cv-ink: #ffb347;
-  --cv-ink-dim: #c58a37;
-  --cv-ink-faint: #8a5a22;
-  --cv-hot: #7df9ff;
-  --cv-ok: #3dff9e;
-  --cv-warn: #ff6b5e;
-  --cv-line: hsl(32 60% 46% / 0.24);
-  --cv-mono:
-    ui-monospace, 'SF Mono', 'JetBrains Mono', 'IBM Plex Mono', Consolas,
-    'Courier New', monospace;
-  --cv-radius: 3px;
-
   flex: 1;
   min-height: 0;
   overflow-y: auto;
