@@ -228,7 +228,7 @@ pnpm run compile-examples
 | ------ | ------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
 | `GET`  | `/api/state`       | —                                                                  | Registros, flags, breakpoints y salida de consola/BDOS de la sesión.           |
 | `GET`  | `/api/breakpoints` | —                                                                  | Lista ordenada de breakpoints activos.                                         |
-| `GET`  | `/api/roms`        | —                                                                  | Ficheros `.com` de `roms/` con nombre y ruta relativa (el filtro distingue mayúsculas: los `.COM` no aparecen). |
+| `GET`  | `/api/roms`        | —                                                                  | Ficheros `.com`, `.bin` y `.rom` de `roms/` con nombre y ruta relativa; la extensión no distingue mayúsculas. |
 | `GET`  | `/api/examples`    | —                                                                  | Ejemplos compilados de `roms/examples/`.                                       |
 | `GET`  | `/api/memory`      | `addr` (def. `0x0000`), `count` (def. 256, máx. 4096)               | Bytes de RAM desde `addr`.                                                     |
 | `GET`  | `/api/disasm`      | `addr` (def. `0x0100` con programa cargado), `count` (def. 20, máx. 256) | Desensambla `count` instrucciones desde `addr`.                            |
