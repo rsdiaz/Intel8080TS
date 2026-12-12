@@ -93,6 +93,21 @@
   const aluFlagsEl = $('cv-alu-flags')
   const aluNoteEl = $('cv-alu-note')
 
+  const ioCardEl = $('cv-io-card')
+  const ioIntroEl = $('cv-io-intro')
+  const ioBodyEl = $('cv-io-body')
+  const ioExprEl = $('cv-io-expr')
+  const ioByteEl = $('cv-io-byte')
+  const ioPortEl = $('cv-io-port')
+  const ioCharEl = $('cv-io-char')
+  const ioNoteEl = $('cv-io-note')
+  const ioConclusionEl = $('cv-io-conclusion')
+  const consolePanelEl = $('cv-console-panel')
+  const consoleTextEl = $('cv-console-text')
+  const terminalSvgEl = $('cv-terminal-svg')
+  const portNumberEl = $('cv-port-number')
+  const ioGateEl = $('cv-io-gate')
+
   const stepBtn = $('cv-step')
   const nextPhaseBtn = $('cv-next-phase')
   const playBtn = $('cv-play')
@@ -120,7 +135,7 @@
   let speed = 1
 
   const lesson = {
-    kind: 'call-ret', // call-ret | alu-flags
+    kind: 'call-ret', // call-ret | alu-flags | io-out
     active: false,
     stage: 'idle', // idle | question | running | done | stale
     answered: false,
@@ -188,6 +203,20 @@
     )}`
   }
 
+  // ASCII printables are the only bytes a terminal can show as themselves.
+  // Anything else gets a visible placeholder instead of leaking control
+  // characters into the strip or pretending the device printed them.
+  function printableChar(value) {
+    if (value === 0x0a) return '⏎'
+    if (value === 0x09) return '⇥'
+    if (value >= 0x20 && value <= 0x7e) return String.fromCharCode(value)
+    return '·'
+  }
+
+  function isIoLesson() {
+    return lesson.active && lesson.kind === 'io-out'
+  }
+
   // ─── API reads ───
 
   async function fetchState() {
@@ -239,6 +268,14 @@
     const alu = events.find((event) => event.kind === 'alu')
     if (alu) {
       phases.push({ type: 'alu', events: [alu], event: alu })
+    }
+
+    // OUT is the only I/O event in this lesson. One phase per delivery so
+    // the byte can be shown arriving at the port, not as a state diff.
+    for (const event of events) {
+      if (event.kind === 'io-write') {
+        phases.push({ type: 'io', events: [event], event })
+      }
     }
 
     const transfer = events.find((event) => event.kind === 'control-transfer')
@@ -302,6 +339,10 @@
     if (!isLast && phase?.type === 'fetch') {
       pc = before.registers.programCounter
     } else if (!isLast && phase?.type === 'stack') {
+      pc = current.returnAddress
+    } else if (!isLast && phase?.type === 'io') {
+      // The OUT has already fetched its opcode and port, so during the
+      // replay of the delivery the PC is at the next instruction.
       pc = current.returnAddress
     } else if (!isLast && phase?.type === 'control') {
       pc = after.registers.programCounter
@@ -421,7 +462,9 @@
     'cv-box-d',
     'cv-box-e',
     'cv-box-h',
-    'cv-box-l'
+    'cv-box-l',
+    'cv-box-port',
+    'cv-box-term'
   ]
   const WIRES = [
     'cv-wire-pc-ctrl',
@@ -429,7 +472,9 @@
     'cv-wire-bus-ram',
     'cv-wire-bus-stack',
     'cv-wire-stack-bus',
-    'cv-wire-ctrl-pc'
+    'cv-wire-ctrl-pc',
+    'cv-wire-bus-port',
+    'cv-wire-port-term'
   ]
   const VALUE_IDS = [
     'cv-pc-value',
@@ -449,7 +494,9 @@
     'cv-stack-line-1',
     'cv-stack-line-2',
     'cv-stack-line-3',
-    'cv-flow-label'
+    'cv-flow-label',
+    'cv-port-number',
+    'cv-terminal-svg'
   ]
 
   function clearDiagramClasses() {
@@ -500,6 +547,35 @@
     return value
   }
 
+  function currentIoEvent() {
+    if (!current) return null
+    return current.events.find((event) => event.kind === 'io-write') || null
+  }
+
+  // The server sends consoleOutput in both snapshots. Before the OUT phase
+  // the strip shows the state before the instruction; from the delivery
+  // phase on it shows the state after. No character is fabricated: if the
+  // snapshot does not contain it, it is not painted.
+  function consoleOutputAtPhase() {
+    if (!current) return lastState?.consoleOutput || ''
+    const ioIndex = current.phases.findIndex((item) => item.type === 'io')
+    if (ioIndex >= 0 && current.index < ioIndex) {
+      return current.before.consoleOutput || ''
+    }
+    return current.after.consoleOutput || ''
+  }
+
+  function terminalTail(text, max = 6) {
+    if (!text) return '—'
+    const chars = [...text].map((char) =>
+      printableChar(char.charCodeAt(0) & 0xff)
+    )
+    if (chars.length > max) {
+      return `…${chars.slice(-max).join('')}`
+    }
+    return chars.join('')
+  }
+
   function renderDiagram() {
     const ps = phaseState()
     const phase = ps.phase
@@ -507,6 +583,19 @@
     const mnemonic = current ? current.mnemonic : '—'
 
     clearDiagramClasses()
+
+    // The port gate is part of the I/O lesson only. Hiding it (instead of
+    // removing it) keeps this edit from touching the CALL and ALU layouts.
+    const ioMode = isIoLesson()
+    ioGateEl?.classList.toggle('is-off', !ioMode)
+    if (ioMode) {
+      const ioEvent = currentIoEvent()
+      setText('cv-port-number', ioEvent ? hex8(ioEvent.port) : '01')
+      setText('cv-terminal-svg', terminalTail(consoleOutputAtPhase()))
+    } else {
+      setText('cv-port-number', '—')
+      setText('cv-terminal-svg', '—')
+    }
 
     setText('cv-pc-value', hex16(ps.pc))
     setText('cv-sp-value-svg', hex16(ps.sp))
@@ -603,6 +692,24 @@
       setHot('cv-box-a', true)
       setHot('cv-box-ctrl', true)
       setHot('cv-flow-label', true)
+    } else if (phase?.type === 'io') {
+      const event = phase.event
+      busText = `SALE ${hex8(event.value)}`
+      flow = `puerto ${hex8(event.port)} ← ${hex8(event.value)} «${printableChar(
+        event.value
+      )}»`
+      for (const id of [
+        'cv-box-bus',
+        'cv-box-port',
+        'cv-box-term',
+        'cv-wire-bus-port',
+        'cv-wire-port-term',
+        'cv-port-number',
+        'cv-terminal-svg',
+        'cv-flow-label'
+      ]) {
+        setHot(id, true)
+      }
     } else if (phase?.type === 'control') {
       busText = 'SALTA'
       flow = `salta → 0x${hex16(phase.event.to)}`
@@ -809,6 +916,9 @@
     if (phase.type === 'alu') {
       return `ALU · ${phase.event.operation}`
     }
+    if (phase.type === 'io') {
+      return `E/S · OUT al puerto 0x${hex8(phase.event.port)}`
+    }
     return 'Sin accesos observables'
   }
 
@@ -835,6 +945,14 @@
         text += ` La instrucción es ${dis}. El destino ${dest} solo se usa si la condición se cumple.`
       } else if (/^PUSH\b/.test(dis) || /^POP\b/.test(dis)) {
         text += ` La instrucción es ${dis}; el valor viaja entre un registro y la pila.`
+      } else if (/^OUT\b/.test(dis)) {
+        text += ` La instrucción es OUT. El segundo byte es el número de puerto, no una dirección: la CPU lo entrega tal cual al dispositivo de ese puerto.`
+      } else if (
+        /^HLT\b/.test(dis) &&
+        lesson.active &&
+        lesson.kind === 'io-out'
+      ) {
+        text = `HLT detiene la CPU. No hay ninguna instrucción que imprima: los dos caracteres de la terminal salieron de dos OUT al puerto 01. La CPU nunca imprimió nada; solo escribió dos bytes.`
       } else {
         text += ` La instrucción es ${dis}.`
       }
@@ -970,6 +1088,18 @@
       return `El PC salta de 0x${hex16(event.from)} a 0x${hex16(event.to)}.`
     }
 
+    if (phase.type === 'io') {
+      const event = phase.event
+      const char = printableChar(event.value)
+      return `El byte 0x${hex8(event.value)} viaja de A al puerto 0x${hex8(
+        event.port
+      )}. El 8080 no sabe que 0x${hex8(
+        event.value
+      )} sea una letra: para la CPU es un número de 8 bits. El dispositivo del puerto 0x${hex8(
+        event.port
+      )} decide qué significa, y este lo convierte en el carácter «${char}».`
+    }
+
     if (phase.type === 'alu') {
       const event = phase.event
       if (event.operation === 'DAA') {
@@ -1023,12 +1153,16 @@
       )}. Pulsa Siguiente instrucción para ejecutar y explicar el paso.`
       if (lastState?.halted) {
         text =
-          'La CPU está detenida (HALT). Reinicia la lección o vuelve al debugger para cargar otra ROM.'
+          lesson.active && lesson.kind === 'io-out'
+            ? 'La CPU está detenida (HLT). La lección terminó: nunca imprimió nada; escribió 0x41 y 0x42 en el puerto 1 y la terminal los convirtió en AB.'
+            : 'La CPU está detenida (HALT). Reinicia la lección o vuelve al debugger para cargar otra ROM.'
       } else if (lesson.active && lesson.stage === 'loading') {
         text =
           lesson.kind === 'alu-flags'
             ? 'Cargando alu-flags.com en 0x0100…'
-            : 'Cargando la lección y buscando el CALL en 0x0107…'
+            : lesson.kind === 'io-out'
+              ? 'Cargando hello.com en 0x0100…'
+              : 'Cargando la lección y buscando el CALL en 0x0107…'
       } else if (
         lesson.active &&
         lesson.kind === 'call-ret' &&
@@ -1040,6 +1174,11 @@
         text =
           lesson.stage === 'running'
             ? 'Lección cargada en 0x0100. Avanza instrucción a instrucción: en ADD, ADI y DAA aparecerá la tarjeta de la ALU.'
+            : 'Elige una lección y pulsa Cargar lección.'
+      } else if (lesson.active && lesson.kind === 'io-out') {
+        text =
+          lesson.stage === 'running'
+            ? 'hello.com cargado en 0x0100. Avanza: MVI carga la A, OUT la entrega al puerto 1 y HLT cierra el programa.'
             : 'Elige una lección y pulsa Cargar lección.'
       } else if (lesson.active && lesson.stage === 'stale') {
         text =
@@ -1058,7 +1197,9 @@
     romEl.textContent = lesson.active
       ? lesson.kind === 'alu-flags'
         ? 'alu-flags.com'
-        : 'factorial.com'
+        : lesson.kind === 'io-out'
+          ? 'hello.com'
+          : 'factorial.com'
       : 'sesión actual'
   }
 
@@ -1069,7 +1210,9 @@
     lessonTitleEl.textContent =
       lesson.kind === 'alu-flags'
         ? 'ALU y flags: dos acarreos'
-        : '¿Adónde vuelve RET?'
+        : lesson.kind === 'io-out'
+          ? 'De dónde sale la A'
+          : '¿Adónde vuelve RET?'
     if (lessonSelectEl.value !== lesson.kind) {
       lessonSelectEl.value = lesson.kind
     }
@@ -1095,6 +1238,9 @@
     questionEl.hidden = !showQuestion
     conclusionEl.hidden = !(
       lesson.kind === 'call-ret' && lesson.stage === 'done'
+    )
+    ioConclusionEl.hidden = !(
+      lesson.kind === 'io-out' && lesson.stage === 'done'
     )
 
     if (lesson.kind === 'call-ret' && lesson.answered) {
@@ -1293,6 +1439,37 @@
 
   // ─── Rendering: controls ───
 
+  function renderIoCard() {
+    const active = isIoLesson()
+    ioCardEl.hidden = !active
+    if (!active) return
+
+    const event = currentIoEvent()
+    ioBodyEl.hidden = !event
+    ioIntroEl.hidden = Boolean(event)
+    if (!event) return
+
+    const byte = hex8(event.value)
+    const port = hex8(event.port)
+    const char = printableChar(event.value)
+    ioExprEl.textContent = `OUT ${port}  ·  A = 0x${byte}`
+    ioByteEl.textContent = `0x${byte}`
+    ioPortEl.textContent = `0x${port}`
+    ioCharEl.textContent = char
+    ioNoteEl.textContent = `A ya llevaba 0x${byte}. OUT no calcula nada: entrega ese byte al puerto ${port}. El 8080 no sabe que 0x${byte} sea una letra; el dispositivo conectado al puerto decide que signifique «${char}».`
+  }
+
+  function renderConsole() {
+    const active = isIoLesson()
+    consolePanelEl.hidden = !active
+    if (!active) return
+    const text = consoleOutputAtPhase()
+    // Every render calls this; only touch the live region when the real
+    // output changed, or a screen reader would repeat the same strip on
+    // every phase.
+    if (consoleTextEl.textContent !== text) consoleTextEl.textContent = text
+  }
+
   function pausePlayback(render = true) {
     playing = false
     if (playTimer !== null) {
@@ -1332,6 +1509,8 @@
     renderNarration()
     renderLesson()
     renderAluCard()
+    renderIoCard()
+    renderConsole()
     renderControls()
   }
 
@@ -1400,6 +1579,20 @@
     ) {
       lesson.stage = 'done'
       lesson.nearRet = false
+    }
+
+    // The I/O lesson ends where the program ends: HLT. The conclusion is
+    // not triggered by the number of steps, so a stale or shortened ROM
+    // cannot fake the ending.
+    if (
+      lesson.active &&
+      lesson.kind === 'io-out' &&
+      lesson.stage !== 'done' &&
+      current &&
+      /^HLT\b/.test(current.disassembly) &&
+      current.index === current.phases.length - 1
+    ) {
+      lesson.stage = 'done'
     }
   }
 
@@ -1574,7 +1767,9 @@
       const romPath =
         lesson.kind === 'alu-flags'
           ? 'roms/examples/alu-flags.com'
-          : 'roms/examples/factorial.com'
+          : lesson.kind === 'io-out'
+            ? 'roms/examples/hello.com'
+            : 'roms/examples/factorial.com'
       await api('/api/reset', {
         method: 'POST',
         body: JSON.stringify({})
@@ -1629,17 +1824,21 @@
       lesson.nearRet = false
       // In a lesson, keep the program from 0x0100 visible so every step
       // has context. Outside it, start at the PC.
+      // hello.com son cinco instrucciones (MVI, OUT, MVI, OUT, HLT). No
+      // mostramos la RAM que quedó de la ROM anterior como si fuera parte
+      // del programa de la lección.
+      const listingCount = lesson.kind === 'io-out' ? 5 : 18
       stateListing = await fetchDisasm(
         lesson.active ? 0x0100 : state.registers.programCounter,
-        18
+        listingCount
       )
       stateMem = await readMemory(
         (state.registers.stackPointer - 8) & 0xffff,
         24
       )
       // The CALL/RET lesson stops before 0x0107 to ask for a prediction;
-      // the ALU lesson starts at 0x0100 and advances one instruction at a
-      // time, showing the ALU card on ADD/ADI/DAA.
+      // the ALU and I/O lessons start at 0x0100 and advance one instruction
+      // at a time, showing their card on ADD/ADI/DAA and OUT respectively.
       lesson.stage = lesson.kind === 'call-ret' ? 'question' : 'running'
       lesson.answered = false
       lesson.chosen = null
@@ -1704,7 +1903,10 @@
       const pc = state.registers.programCounter
       const sp = state.registers.stackPointer
       const [listing, memory] = await Promise.all([
-        fetchDisasm(lesson.active ? 0x0100 : pc, lesson.active ? 15 : 18),
+        fetchDisasm(
+          lesson.active ? 0x0100 : pc,
+          lesson.kind === 'io-out' ? 5 : lesson.active ? 15 : 18
+        ),
         readMemory((sp - 8) & 0xffff, 24)
       ])
       stateListing = listing
@@ -1731,6 +1933,15 @@
           lesson.stage = 'stale'
           showBanner(
             'El programa ya no está en alu-flags.com. Reinicia la lección para volver a 0x0100.',
+            'info'
+          )
+        }
+      } else if (lesson.active && lesson.kind === 'io-out') {
+        // hello.com ocupa 0x0100–0x0108; tras HLT el PC queda en 0x0109.
+        if (pc < 0x0100 || pc > 0x0109) {
+          lesson.stage = 'stale'
+          showBanner(
+            'El programa ya no está en hello.com. Reinicia la lección para volver a 0x0100.',
             'info'
           )
         }
@@ -1815,7 +2026,11 @@
     if (busy) return
     pausePlayback(false)
     lesson.kind =
-      lessonSelectEl.value === 'alu-flags' ? 'alu-flags' : 'call-ret'
+      lessonSelectEl.value === 'alu-flags'
+        ? 'alu-flags'
+        : lessonSelectEl.value === 'io-out'
+          ? 'io-out'
+          : 'call-ret'
     // Switching lessons invalidates the loaded program: the old steps and
     // the old card would lie about the new lesson. Force a fresh load.
     lesson.active = false

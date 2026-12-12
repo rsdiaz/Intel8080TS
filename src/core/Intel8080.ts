@@ -101,6 +101,11 @@ type RegisterPairStackName = 'B' | 'D' | 'H' | 'PSW'
  *    coincide con `left`. Los flags no viajan en el evento a propósito:
  *    quien dibuje ya recibe el estado real antes y después, y copiarlos
  *    aquí crearía dos fuentes que podrían desincronizarse.
+ *  - `io-write`: la CPU ha entregado un byte a un puerto de salida. `port`
+ *    es el número de puerto y `value` el byte del acumulador. El 8080 no
+ *    sabe qué significa ese byte; el significado lo pone el dispositivo.
+ *    Solo se emite después de que el bus acepte la escritura, para no
+ *    narrar una entrega que falló.
  */
 export type CpuEvent =
   | { kind: 'opcode-read'; address: number; value: number }
@@ -126,6 +131,7 @@ export type CpuEvent =
       carryIn: number
       result: number
     }
+  | { kind: 'io-write'; port: number; value: number }
 
 export class Intel8080 {
   registers: Register
@@ -1397,7 +1403,12 @@ export class Intel8080 {
    * @returns
    */
   out(port: number) {
-    this.bus.writeDevice(port, this.registers.A)
+    const value = this.registers.A & 0xff
+    this.bus.writeDevice(port, value)
+    // El observador va después de la escritura: si el bus no tiene
+    // dispositivo y lanza, no se emite un evento de una entrega que no
+    // ocurrió. Sin observador esto es solo una comprobación a null.
+    this.instructionObserver?.({ kind: 'io-write', port, value })
     this.log(String.fromCharCode(this.registers.A) + ' sent to device #' + port)
     return {
       Disassemble: `OUT $#${port.toString(16).padStart(2, '0')}`,

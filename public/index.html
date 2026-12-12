@@ -379,6 +379,56 @@
                       d="M136 54 H122 V42 H112"
                     />
 
+                    <!-- Lección de E/S: el puerto 1 es una compuerta de
+                         salida. Solo se muestra en esa lección; en las demás
+                         el diagrama queda exactamente como estaba. -->
+                    <g class="cv-io is-off" id="cv-io-gate" aria-hidden="true">
+                      <path
+                        class="cv-wire"
+                        id="cv-wire-bus-port"
+                        d="M182 130 V152"
+                      />
+                      <rect
+                        class="cv-box"
+                        id="cv-box-port"
+                        x="136"
+                        y="152"
+                        width="92"
+                        height="46"
+                      />
+                      <text class="cv-label" x="142" y="166">PUERTO</text>
+                      <text
+                        class="cv-value"
+                        id="cv-port-number"
+                        x="142"
+                        y="189"
+                      >
+                        —
+                      </text>
+                      <path
+                        class="cv-wire"
+                        id="cv-wire-port-term"
+                        d="M182 198 V212"
+                      />
+                      <rect
+                        class="cv-box"
+                        id="cv-box-term"
+                        x="136"
+                        y="212"
+                        width="92"
+                        height="112"
+                      />
+                      <text class="cv-label" x="142" y="226">TERMINAL</text>
+                      <text
+                        class="cv-terminal"
+                        id="cv-terminal-svg"
+                        x="142"
+                        y="252"
+                      >
+                        —
+                      </text>
+                    </g>
+
                     <text class="cv-tiny" x="116" y="14">dir 16</text>
                     <text class="cv-tiny" x="188" y="78">datos 8</text>
                     <text class="cv-tiny" x="276" y="222">◂ SP</text>
@@ -402,6 +452,29 @@
                 </p>
               </section>
             </div>
+
+            <section
+              class="cv-panel cv-console-panel"
+              id="cv-console-panel"
+              aria-labelledby="cv-console-title"
+              hidden
+            >
+              <h2 id="cv-console-title">Terminal <em>· puerto 1</em></h2>
+              <div
+                class="cv-console"
+                id="cv-console"
+                role="status"
+                aria-live="polite"
+                aria-label="Caracteres recibidos por el puerto 1"
+              >
+                <span class="cv-console-text" id="cv-console-text"></span
+                ><span class="cv-console-cursor" aria-hidden="true"></span>
+              </div>
+              <p class="cv-note">
+                Lo que llega al puerto 1 lo decide el dispositivo, no la CPU.
+                Esta tira muestra el <b>consoleOutput</b> real del servidor.
+              </p>
+            </section>
 
             <div class="cv-lesson" id="cv-lesson" hidden>
               <div class="cv-lesson-head">
@@ -478,6 +551,32 @@
                   </p>
                 </div>
               </div>
+              <div class="cv-io" id="cv-io-card" hidden>
+                <p class="cv-io-intro" id="cv-io-intro">
+                  Avanza instrucción a instrucción. En cada <b>OUT</b> verás el
+                  byte que viaja en A, el puerto que lo recibe y el carácter que
+                  el dispositivo decide escribir.
+                </p>
+                <div class="cv-io-body" id="cv-io-body" hidden>
+                  <div class="cv-io-expr" id="cv-io-expr">—</div>
+                  <div class="cv-io-parts">
+                    <span class="cv-io-chip">A <b id="cv-io-byte">—</b></span>
+                    <span class="cv-io-chip"
+                      >puerto <b id="cv-io-port">—</b></span
+                    >
+                    <span class="cv-io-chip"
+                      >carácter <b id="cv-io-char">—</b></span
+                    >
+                  </div>
+                  <p class="cv-io-note" id="cv-io-note"></p>
+                </div>
+              </div>
+              <p class="cv-conclusion" id="cv-io-conclusion" hidden>
+                <b>Conclusión:</b> la CPU nunca imprimió nada. Solo escribió dos
+                bytes, <b>0x41</b> y <b>0x42</b>, en el puerto 1. La terminal
+                los convirtió en <b>AB</b>: el significado lo puso el
+                dispositivo.
+              </p>
             </div>
 
             <div class="cv-deck">
@@ -513,6 +612,7 @@
                   <select id="cv-lesson-select">
                     <option value="call-ret">CALL y RET</option>
                     <option value="alu-flags">ALU y flags</option>
+                    <option value="io-out">OUT y E/S</option>
                   </select>
                 </label>
                 <button id="cv-reset-lesson" type="button" disabled>
