@@ -110,7 +110,7 @@ pnpm run cpudiag --trace 2> trace.log
 pnpm run repl roms/examples/hello.com --trace 2> trace.log
 ```
 
-Dentro del REPL, `trace on` y `trace off` encienden y apagan la traza sin reiniciar la sesión.
+Dentro del REPL, `trace on` y `trace off` encienden y apagan la traza sin reiniciar la sesión. Con la traza activa, `step` no vuelve a imprimir la instrucción por stdout: la línea ya la escribe la traza por stderr. Sin traza, `step` la imprime por stdout como siempre; los avisos (`CPU halted.`) y los errores se imprimen en ambos casos.
 
 ### Correr la suite de tests
 
@@ -139,7 +139,7 @@ pnpm run cpudiag roms/TST8080.COM
 | `pnpm run dev`                         | Ejecuta `src/index.ts` con `nodemon`; solo imprime el menú de scripts disponibles.                                                      |
 | `pnpm run cpudiag [rom.COM] [--trace]` | Corre un ROM de diagnóstico (por defecto `roms/CPUDIAG.COM`); `--trace` escribe la traza en stderr.                                    |
 | `pnpm run example [nombre] [--trace]`  | Lista los ejemplos o ejecuta uno válido (`hello`, `factorial`, `fibonacci`, `multiply`, `string-print`, `alu-flags`); `--trace` va a stderr. |
-| `pnpm run repl [rom.COM] [--trace]`    | Abre el REPL interactivo; la ROM opcional se carga en `0x0100`; `--trace` escribe la traza en stderr y `trace on|off` la alterna.        |
+| `pnpm run repl [rom.COM] [--trace]`    | Abre el REPL interactivo; la ROM opcional se carga en `0x0100`; `--trace` escribe la traza en stderr y `trace on|off` la alterna. Con la traza activa, `step` no duplica la línea por stdout. |
 | `pnpm run web`                         | Inicia el debugger web en `http://localhost:3000`.                                                                                     |
 | `pnpm run typecheck`                   | Verifica tipos con `tsc --noEmit`.                                                                                                     |
 | `pnpm run lint`                        | Ejecuta ESLint.                                                                                                                        |

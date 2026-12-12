@@ -148,6 +148,11 @@ export class Intel8080 {
     this.debug = enabled
   }
 
+  /** Indica si la traza por stderr está activa. Es la única fuente de verdad. */
+  public get tracing(): boolean {
+    return this.debug
+  }
+
   /**
    * Instala (o retira, con `null`) el observador de accesos por
    * instrucción. Lo usa el paso visual del debugger: se pone justo antes
