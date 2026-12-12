@@ -25,7 +25,6 @@ const initialRom = args.find((arg) => !arg.startsWith('--'))
 const computer = new CpuDiagComputer(trace)
 const breakpoints = new Set<number>()
 let loadedPath: string | null = null
-let tracing = trace
 
 const out = (text: string) => process.stdout.write(text + '\n')
 
@@ -82,6 +81,7 @@ Commands:
   quit, q, exit            Exit the REPL
 
 Addresses are hexadecimal (with or without 0x prefix). Counts are decimal.
+With tracing on, \`step\` does not repeat the instruction: the trace (stderr) already shows it.
 `)
 }
 
@@ -92,13 +92,17 @@ const cmdStep = () => {
   }
   try {
     const result = computer.step()
-    out(
-      computer.cpu.formatTraceLine(
-        result.LastInstructionAddress,
-        result.LastInstructionDisassembly,
-        result.LastInstructionTicks
+    // Con la traza activa, la instrucción ya salió por stderr dentro de
+    // executeOpcode. Repetirla por stdout solo duplica ruido.
+    if (!computer.cpu.tracing) {
+      out(
+        computer.cpu.formatTraceLine(
+          result.LastInstructionAddress,
+          result.LastInstructionDisassembly,
+          result.LastInstructionTicks
+        )
       )
-    )
+    }
     if (computer.isHalted()) {
       out('CPU halted.')
     }
@@ -248,7 +252,7 @@ const cmdDisasm = (
 
 const cmdTrace = (rawState?: string) => {
   if (rawState === undefined) {
-    out(`Tracing is ${tracing ? 'on' : 'off'}.`)
+    out(`Tracing is ${computer.cpu.tracing ? 'on' : 'off'}.`)
     return
   }
   const state = rawState.toLowerCase()
@@ -256,9 +260,8 @@ const cmdTrace = (rawState?: string) => {
     out('Usage: trace [on|off]')
     return
   }
-  tracing = state === 'on'
-  computer.cpu.setTracing(tracing)
-  out(`Tracing is ${tracing ? 'on' : 'off'}.`)
+  computer.cpu.setTracing(state === 'on')
+  out(`Tracing is ${computer.cpu.tracing ? 'on' : 'off'}.`)
 }
 
 const cmdReset = () => {
